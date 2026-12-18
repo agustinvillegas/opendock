@@ -2,7 +2,10 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using OpenDock.Host.Data;
+using OpenDock.Host.Discovery;
+using OpenDock.Host.Endpoints;
 using OpenDock.Host.Logging;
+using OpenDock.Host.Realtime;
 
 namespace OpenDock.Host.Hosting;
 
@@ -29,6 +32,8 @@ public static class HostApp
 
         var dbPath = Path.Combine(dataDir, "dock.db");
         builder.Services.AddDbContext<DockDbContext>(options => options.UseSqlite($"Data Source={dbPath}"));
+        builder.Services.AddSingleton<DockHub>();
+        builder.Services.AddHostedService<DiscoveryResponder>();
 
         var app = builder.Build();
 
@@ -36,6 +41,8 @@ public static class HostApp
         {
             scope.ServiceProvider.GetRequiredService<DockDbContext>().Database.EnsureCreated();
         }
+
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 
         app.Use(async (context, next) =>
         {
@@ -49,6 +56,8 @@ public static class HostApp
 
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
         });
+
+        app.Map("/ws", (HttpContext context, DockHub hub) => hub.HandleAsync(context));
 
         var adminDist = FindAdminDist();
         if (adminDist is not null)
@@ -70,6 +79,8 @@ public static class HostApp
             version = typeof(HostApp).Assembly.GetName().Version?.ToString() ?? "0.0.0",
             time = DateTimeOffset.UtcNow
         }));
+
+        app.MapAdminEndpoints();
 
         return app;
     }

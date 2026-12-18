@@ -5,14 +5,26 @@
   color: #e6e8eb;
 }
 
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
 }
 
 .shell {
-  max-width: 720px;
+  max-width: 820px;
   margin: 0 auto;
-  padding: 48px 24px;
+  padding: 40px 24px 64px;
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
 }
 
 h1 {
@@ -21,22 +33,127 @@ h1 {
   letter-spacing: -0.02em;
 }
 
-.subtitle {
-  margin: 0 0 24px;
+h2 {
+  margin: 32px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: #9aa3ad;
 }
 
-.status {
-  padding: 16px;
+.subtitle {
+  margin: 0;
+  color: #9aa3ad;
+}
+
+.pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.pill-ok {
+  background: #143524;
+  color: #6ee7a8;
+}
+
+.pill-bad {
+  background: #3a1a1a;
+  color: #f87171;
+}
+
+.empty {
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
   border: 1px solid #2a2f36;
   border-radius: 8px;
   background: #171a1e;
 }
 
-.ok {
+.card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.card-main strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.meta {
+  font-size: 13px;
+  color: #9aa3ad;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+button {
+  padding: 8px 14px;
+  border: 1px solid #2f6f4f;
+  border-radius: 6px;
+  background: #1c3a2a;
+  color: #c7f9de;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #234b36;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.danger {
+  border-color: #6f2f2f;
+  background: #3a1c1c;
+  color: #fecaca;
+}
+
+button.danger:hover:not(:disabled) {
+  background: #4b2323;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.badge-ok {
+  background: #143524;
   color: #6ee7a8;
 }
 
-.bad {
+.badge-bad {
+  background: #3a1a1a;
   color: #f87171;
+}
+
+.badge-wait {
+  background: #3a321a;
+  color: #fcd34d;
+  white-space: nowrap;
 }

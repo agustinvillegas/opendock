@@ -1,4 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenDock</string>
+    <string name="discover">Buscar PC</string>
+    <string name="enter_ip">IP manual</string>
+    <string name="ip_hint">IP o IP:puerto</string>
+    <string name="connect">Conectar</string>
+    <string name="unpair">Desvincular</string>
+    <string name="unpair_confirm">¿Olvidar el emparejamiento con esta PC?</string>
+    <string name="yes">Sí</string>
+    <string name="no">No</string>
+    <string name="cancel">Cancelar</string>
+    <string name="accept">Aceptar</string>
+    <string name="reject">Rechazar</string>
+    <string name="status_unpaired">Sin emparejar</string>
+    <string name="status_connecting">Conectando…</string>
+    <string name="status_waiting_pc">Esperando autorización en la PC…</string>
+    <string name="status_prompt">Confirmá el emparejamiento</string>
+    <string name="status_connected">Conectado a %1$s</string>
+    <string name="status_reconnecting">Reconectando…</string>
+    <string name="pairing_title">Emparejar tablet</string>
+    <string name="pairing_message">La PC «%1$s» quiere emparejarse con esta tablet.</string>
+    <string name="no_hosts">No se encontró ninguna PC en la red. Probá con IP manual.</string>
+    <string name="pick_host">Elegí la PC</string>
 </resources>
