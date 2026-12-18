@@ -1,0 +1,23 @@
+# .NET
+bin/
+obj/
+*.user
+
+# Node
+node_modules/
+admin/dist/
+
+# Android / Gradle
+.gradle/
+android/local.properties
+android/**/build/
+*.iml
+.idea/
+
+# Agent tooling (local)
+.opencode/
+
+# OS / misc
+Thumbs.db
+.DS_Store
+*.log

@@ -1,0 +1,42 @@
+:root {
+  color-scheme: dark;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #121417;
+  color: #e6e8eb;
+}
+
+body {
+  margin: 0;
+}
+
+.shell {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 0 0 24px;
+  color: #9aa3ad;
+}
+
+.status {
+  padding: 16px;
+  border: 1px solid #2a2f36;
+  border-radius: 8px;
+  background: #171a1e;
+}
+
+.ok {
+  color: #6ee7a8;
+}
+
+.bad {
+  color: #f87171;
+}
