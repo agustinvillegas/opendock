@@ -32,6 +32,8 @@ class DockController(private val context: Context, private val callback: Callbac
         fun onHosts(hosts: List<HostDiscovery.Host>)
         fun onWorkspaces(state: SyncState)
         fun onActionResult(result: ActionResultDto)
+        fun onTasks(tasks: List<TaskDto>)
+        fun onCalendar(events: List<CalendarEventDto>)
     }
 
     private enum class Mode { NONE, AUTH, PAIRING }
@@ -91,13 +93,34 @@ class DockController(private val context: Context, private val callback: Callbac
         })
     }
 
-    fun requestSync() {
+    private fun requestAll() {
         send("sync_request", UUID.randomUUID().toString(), buildJsonObject { })
+        send("tasks_request", UUID.randomUUID().toString(), buildJsonObject { })
+        send("calendar_request", UUID.randomUUID().toString(), buildJsonObject { })
     }
 
     fun executeWidget(widgetId: String) {
         send("execute_action", UUID.randomUUID().toString(), buildJsonObject {
             put("widgetId", widgetId)
+        })
+    }
+
+    fun setTaskDone(taskId: String, done: Boolean) {
+        send("task_set_done", UUID.randomUUID().toString(), buildJsonObject {
+            put("taskId", taskId)
+            put("done", done)
+        })
+    }
+
+    fun deleteTask(taskId: String) {
+        send("task_delete", UUID.randomUUID().toString(), buildJsonObject {
+            put("taskId", taskId)
+        })
+    }
+
+    fun deleteEvent(eventId: String) {
+        send("event_delete", UUID.randomUUID().toString(), buildJsonObject {
+            put("eventId", eventId)
         })
     }
 
@@ -203,7 +226,7 @@ class DockController(private val context: Context, private val callback: Callbac
                 mode = Mode.AUTH
                 reconnectAttempt = 0
                 callback.onState(State.CONNECTED, "$ip:$port")
-                requestSync()
+                requestAll()
             }
 
             "pairing_rejected" -> {
@@ -219,7 +242,23 @@ class DockController(private val context: Context, private val callback: Callbac
                 mode = Mode.AUTH
                 reconnectAttempt = 0
                 callback.onState(State.CONNECTED, "${prefs.hostIp}:${prefs.hostPort}")
-                requestSync()
+                requestAll()
+            }
+
+            "tasks_state" -> {
+                if (payload == null) return
+                try {
+                    callback.onTasks(json.decodeFromJsonElement(TasksStateDto.serializer(), payload).tasks)
+                } catch (_: Exception) {
+                }
+            }
+
+            "calendar_state" -> {
+                if (payload == null) return
+                try {
+                    callback.onCalendar(json.decodeFromJsonElement(CalendarStateDto.serializer(), payload).events)
+                } catch (_: Exception) {
+                }
             }
 
             "sync_state" -> {

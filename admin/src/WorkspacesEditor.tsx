@@ -4,6 +4,10 @@ interface WidgetConfig {
   label?: string;
   icon?: string;
   action?: { type?: string; params?: Record<string, unknown> };
+  title?: string;
+  filter?: string;
+  category?: string;
+  seconds?: number;
 }
 
 interface Widget {
@@ -30,9 +34,15 @@ interface SyncState {
 }
 
 interface WidgetForm {
+  widgetType: string;
   label: string;
   icon: string;
   actionType: string;
+  title: string;
+  taskFilter: string;
+  category: string;
+  timerMinutes: number;
+  timerSeconds: number;
   volume: number;
   path: string;
   argsText: string;
@@ -45,6 +55,13 @@ interface WidgetForm {
   colSpan: number;
   rowSpan: number;
 }
+
+const WIDGET_TYPES = [
+  { value: 'command_button', label: 'Botón de comando' },
+  { value: 'tasks', label: 'Lista de tareas' },
+  { value: 'calendar', label: 'Calendario' },
+  { value: 'timer', label: 'Temporizador' },
+];
 
 const ACTION_TYPES = [
   { value: 'system.lock', label: 'Bloquear PC' },
@@ -80,9 +97,15 @@ function firstFreeCell(workspace: Workspace): { col: number; row: number } {
 function emptyForm(workspace: Workspace): WidgetForm {
   const cell = firstFreeCell(workspace);
   return {
+    widgetType: 'command_button',
     label: 'Botón',
     icon: '',
     actionType: 'system.lock',
+    title: '',
+    taskFilter: 'pending',
+    category: '',
+    timerMinutes: 5,
+    timerSeconds: 0,
     volume: 50,
     path: '',
     argsText: '',
@@ -102,10 +125,17 @@ function formFromWidget(widget: Widget): WidgetForm {
   const type = action.type ?? 'system.lock';
   const params = (action.params ?? {}) as Record<string, unknown>;
   const args = Array.isArray(params.args) ? params.args.map(String).join('\n') : '';
+  const totalSeconds = typeof widget.config.seconds === 'number' ? widget.config.seconds : 300;
   return {
+    widgetType: widget.type,
     label: widget.config.label ?? '',
     icon: widget.config.icon ?? '',
     actionType: type,
+    title: widget.config.title ?? '',
+    taskFilter: widget.config.filter === 'all' ? 'all' : 'pending',
+    category: widget.config.category ?? '',
+    timerMinutes: Math.floor(totalSeconds / 60),
+    timerSeconds: totalSeconds % 60,
     volume: typeof params.value === 'number' ? params.value : 50,
     path: typeof params.path === 'string' ? params.path : '',
     argsText: type === 'application.launch' ? args : '',
@@ -121,6 +151,21 @@ function formFromWidget(widget: Widget): WidgetForm {
 }
 
 function buildConfig(form: WidgetForm): WidgetConfig {
+  if (form.widgetType === 'tasks') {
+    const config: WidgetConfig = { title: form.title.trim() || 'Tareas', filter: form.taskFilter };
+    if (form.category.trim()) config.category = form.category.trim();
+    return config;
+  }
+
+  if (form.widgetType === 'calendar') {
+    return { title: form.title.trim() || 'Calendario' };
+  }
+
+  if (form.widgetType === 'timer') {
+    const seconds = Math.max(1, form.timerMinutes * 60 + form.timerSeconds);
+    return { label: form.label.trim() || 'Temporizador', seconds };
+  }
+
   const action: { type: string; params?: Record<string, unknown> } = { type: form.actionType };
   const splitArgs = () =>
     form.argsText
@@ -157,6 +202,25 @@ function buildConfig(form: WidgetForm): WidgetConfig {
   const config: WidgetConfig = { label: form.label.trim(), action };
   if (form.icon.trim()) config.icon = form.icon.trim();
   return config;
+}
+
+function widgetTitle(widget: Widget): string {
+  if (widget.type === 'tasks') return widget.config.title || 'Tareas';
+  if (widget.type === 'calendar') return widget.config.title || 'Calendario';
+  if (widget.type === 'timer') return widget.config.label || 'Temporizador';
+  return widget.config.label || 'Sin nombre';
+}
+
+function widgetSubtitle(widget: Widget): string {
+  if (widget.type === 'tasks') return widget.config.filter === 'all' ? 'tasks · todas' : 'tasks · pendientes';
+  if (widget.type === 'calendar') return 'calendar';
+  if (widget.type === 'timer') {
+    const total = typeof widget.config.seconds === 'number' ? widget.config.seconds : 300;
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `timer · ${m}:${String(s).padStart(2, '0')}`;
+  }
+  return widget.config.action?.type || '?';
 }
 
 function jsonInit(method: string, body?: unknown): RequestInit {
@@ -304,7 +368,7 @@ export default function WorkspacesEditor() {
     if (!selected || !editing) return;
     const { form } = editing;
     const body = {
-      type: 'command_button',
+      type: form.widgetType,
       col: form.col,
       row: form.row,
       colSpan: form.colSpan,
@@ -315,7 +379,7 @@ export default function WorkspacesEditor() {
     const next = await mutate(path, jsonInit(editing.id ? 'PUT' : 'POST', body), selected.id);
     if (next) {
       setEditing(null);
-      setNotice('Botón guardado.');
+      setNotice('Widget guardado.');
     }
   }
 
@@ -324,7 +388,7 @@ export default function WorkspacesEditor() {
     const next = await mutate(`/api/widgets/${editing.id}`, jsonInit('DELETE'), selected.id);
     if (next) {
       setEditing(null);
-      setNotice('Botón eliminado.');
+      setNotice('Widget eliminado.');
     }
   }
 
@@ -434,123 +498,226 @@ export default function WorkspacesEditor() {
                   }}
                   onClick={() => openEditWidget(widget)}
                 >
-                  <span className="ws-widget-label">{widget.config.label || 'Sin nombre'}</span>
-                  <span className="ws-widget-action">{widget.config.action?.type || '?'}</span>
+                    <span className="ws-widget-label">{widgetTitle(widget)}</span>
+                  <span className="ws-widget-action">{widgetSubtitle(widget)}</span>
                 </button>
               ))}
             </div>
 
             <div className="ws-grid-actions">
               <button disabled={busy} onClick={openAddWidget}>
-                Agregar botón
+                Agregar widget
               </button>
             </div>
 
             {editing && form && (
               <div className="ws-form">
-                <h3>{editing.id ? 'Editar botón' : 'Nuevo botón'}</h3>
+                <h3>{editing.id ? 'Editar widget' : 'Nuevo widget'}</h3>
                 <div className="ws-form-grid">
                   <label>
-                    Texto
-                    <input
-                      value={form.label}
-                      maxLength={40}
-                      onChange={(event) => updateForm({ label: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Icono (opcional)
-                    <input
-                      value={form.icon}
-                      maxLength={32}
-                      placeholder="lock, folder…"
-                      onChange={(event) => updateForm({ icon: event.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Acción
+                    Tipo
                     <select
-                      value={form.actionType}
-                      onChange={(event) => updateForm({ actionType: event.target.value })}
+                      value={form.widgetType}
+                      onChange={(event) => {
+                        const nextType = event.target.value;
+                        const patch: Partial<WidgetForm> = { widgetType: nextType };
+                        if (nextType === 'calendar' || nextType === 'tasks') {
+                          patch.colSpan = Math.min(2, Math.max(1, selected.cols - form.col));
+                          patch.rowSpan = Math.min(2, Math.max(1, selected.rows - form.row));
+                        } else if (nextType === 'timer') {
+                          patch.colSpan = 1;
+                          patch.rowSpan = 1;
+                        }
+                        updateForm(patch);
+                      }}
                     >
-                      {ACTION_TYPES.map((action) => (
-                        <option key={action.value} value={action.value}>
-                          {action.label}
+                      {WIDGET_TYPES.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
                         </option>
                       ))}
                     </select>
                   </label>
 
-                  {form.actionType === 'volume.set' && (
-                    <label>
-                      Volumen (0–100)
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={form.volume}
-                        onChange={(event) => updateForm({ volume: clampInt(event.target.value, 0, 100, form.volume) })}
-                      />
-                    </label>
-                  )}
-
-                  {(form.actionType === 'application.launch' || form.actionType === 'folder.open') && (
-                    <label className="ws-wide">
-                      {form.actionType === 'application.launch'
-                        ? 'Ruta del ejecutable (ej. C:\\Windows\\System32\\notepad.exe)'
-                        : 'Ruta de la carpeta (admite %USERPROFILE%)'}
-                      <input
-                        value={form.path}
-                        onChange={(event) => updateForm({ path: event.target.value })}
-                      />
-                    </label>
-                  )}
-
-                  {(form.actionType === 'application.launch' || form.actionType === 'process.run') && (
-                    <label className="ws-wide">
-                      Argumentos (uno por línea, opcional)
-                      <textarea
-                        rows={2}
-                        value={form.argsText}
-                        onChange={(event) => updateForm({ argsText: event.target.value })}
-                      />
-                    </label>
-                  )}
-
-                  {form.actionType === 'process.run' && (
+                  {form.widgetType === 'command_button' && (
                     <>
-                      <label className="ws-wide">
-                        Ejecutable (ruta completa)
-                        <input value={form.file} onChange={(event) => updateForm({ file: event.target.value })} />
-                      </label>
-                      <label className="ws-wide">
-                        Directorio de trabajo (opcional)
+                      <label>
+                        Texto
                         <input
-                          value={form.workingDir}
-                          onChange={(event) => updateForm({ workingDir: event.target.value })}
+                          value={form.label}
+                          maxLength={40}
+                          onChange={(event) => updateForm({ label: event.target.value })}
                         />
                       </label>
                       <label>
-                        Timeout (segundos, 1–120)
+                        Icono (opcional)
+                        <input
+                          value={form.icon}
+                          maxLength={32}
+                          placeholder="lock, folder…"
+                          onChange={(event) => updateForm({ icon: event.target.value })}
+                        />
+                      </label>
+                      <label>
+                        Acción
+                        <select
+                          value={form.actionType}
+                          onChange={(event) => updateForm({ actionType: event.target.value })}
+                        >
+                          {ACTION_TYPES.map((action) => (
+                            <option key={action.value} value={action.value}>
+                              {action.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {form.actionType === 'volume.set' && (
+                        <label>
+                          Volumen (0–100)
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={form.volume}
+                            onChange={(event) => updateForm({ volume: clampInt(event.target.value, 0, 100, form.volume) })}
+                          />
+                        </label>
+                      )}
+
+                      {(form.actionType === 'application.launch' || form.actionType === 'folder.open') && (
+                        <label className="ws-wide">
+                          {form.actionType === 'application.launch'
+                            ? 'Ruta del ejecutable (ej. C:\\Windows\\System32\\notepad.exe)'
+                            : 'Ruta de la carpeta (admite %USERPROFILE%)'}
+                          <input
+                            value={form.path}
+                            onChange={(event) => updateForm({ path: event.target.value })}
+                          />
+                        </label>
+                      )}
+
+                      {(form.actionType === 'application.launch' || form.actionType === 'process.run') && (
+                        <label className="ws-wide">
+                          Argumentos (uno por línea, opcional)
+                          <textarea
+                            rows={2}
+                            value={form.argsText}
+                            onChange={(event) => updateForm({ argsText: event.target.value })}
+                          />
+                        </label>
+                      )}
+
+                      {form.actionType === 'process.run' && (
+                        <>
+                          <label className="ws-wide">
+                            Ejecutable (ruta completa)
+                            <input value={form.file} onChange={(event) => updateForm({ file: event.target.value })} />
+                          </label>
+                          <label className="ws-wide">
+                            Directorio de trabajo (opcional)
+                            <input
+                              value={form.workingDir}
+                              onChange={(event) => updateForm({ workingDir: event.target.value })}
+                            />
+                          </label>
+                          <label>
+                            Timeout (segundos, 1–120)
+                            <input
+                              type="number"
+                              min={1}
+                              max={120}
+                              value={form.timeoutSeconds}
+                              onChange={(event) =>
+                                updateForm({
+                                  timeoutSeconds: clampInt(event.target.value, 1, 120, form.timeoutSeconds),
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="ws-check">
+                            <input
+                              type="checkbox"
+                              checked={form.detach}
+                              onChange={(event) => updateForm({ detach: event.target.checked })}
+                            />
+                            Lanzar y no esperar salida
+                          </label>
+                        </>
+                      )}
+                    </>
+                  )}
+
+                  {(form.widgetType === 'tasks' || form.widgetType === 'calendar') && (
+                    <label>
+                      Título
+                      <input
+                        value={form.title}
+                        maxLength={40}
+                        placeholder={form.widgetType === 'tasks' ? 'Tareas' : 'Calendario'}
+                        onChange={(event) => updateForm({ title: event.target.value })}
+                      />
+                    </label>
+                  )}
+
+                  {form.widgetType === 'tasks' && (
+                    <>
+                      <label>
+                        Mostrar
+                        <select
+                          value={form.taskFilter}
+                          onChange={(event) => updateForm({ taskFilter: event.target.value })}
+                        >
+                          <option value="pending">Pendientes</option>
+                          <option value="all">Todas</option>
+                        </select>
+                      </label>
+                      <label>
+                        Categoría (opcional)
+                        <input
+                          value={form.category}
+                          maxLength={40}
+                          placeholder="sin filtro"
+                          onChange={(event) => updateForm({ category: event.target.value })}
+                        />
+                      </label>
+                    </>
+                  )}
+
+                  {form.widgetType === 'timer' && (
+                    <>
+                      <label>
+                        Texto
+                        <input
+                          value={form.label}
+                          maxLength={40}
+                          placeholder="Temporizador"
+                          onChange={(event) => updateForm({ label: event.target.value })}
+                        />
+                      </label>
+                      <label>
+                        Minutos (0–1440)
                         <input
                           type="number"
-                          min={1}
-                          max={120}
-                          value={form.timeoutSeconds}
+                          min={0}
+                          max={1440}
+                          value={form.timerMinutes}
                           onChange={(event) =>
-                            updateForm({
-                              timeoutSeconds: clampInt(event.target.value, 1, 120, form.timeoutSeconds),
-                            })
+                            updateForm({ timerMinutes: clampInt(event.target.value, 0, 1440, form.timerMinutes) })
                           }
                         />
                       </label>
-                      <label className="ws-check">
+                      <label>
+                        Segundos (0–59)
                         <input
-                          type="checkbox"
-                          checked={form.detach}
-                          onChange={(event) => updateForm({ detach: event.target.checked })}
+                          type="number"
+                          min={0}
+                          max={59}
+                          value={form.timerSeconds}
+                          onChange={(event) =>
+                            updateForm({ timerSeconds: clampInt(event.target.value, 0, 59, form.timerSeconds) })
+                          }
                         />
-                        Lanzar y no esperar salida
                       </label>
                     </>
                   )}
@@ -617,7 +784,7 @@ export default function WorkspacesEditor() {
                   </button>
                   {editing.id && (
                     <button className="danger" disabled={busy} onClick={() => void deleteWidget()}>
-                      Eliminar botón
+                      Eliminar widget
                     </button>
                   )}
                 </div>

@@ -274,9 +274,9 @@ public sealed class WorkspaceService(IServiceScopeFactory scopeFactory, ActionSe
     private string? ValidateWidget(WidgetRequest request, Workspace workspace, IReadOnlyList<Widget> others, out string? configJson)
     {
         configJson = null;
-        if (request.Type != "command_button")
+        if (request.Type is not ("command_button" or "tasks" or "calendar" or "timer"))
         {
-            return "Type must be 'command_button'";
+            return "Type must be one of: command_button, tasks, calendar, timer";
         }
 
         if (request.Col < 0 || request.Row < 0)
@@ -309,13 +309,69 @@ public sealed class WorkspaceService(IServiceScopeFactory scopeFactory, ActionSe
             return "Widget overlaps another widget";
         }
 
-        if (!actions.TryValidateWidgetConfig(config, out var configError))
+        if (request.Type == "command_button")
         {
-            return configError;
+            if (!actions.TryValidateWidgetConfig(config, out var actionError))
+            {
+                return actionError;
+            }
+        }
+        else
+        {
+            var plannerError = ValidatePlannerWidgetConfig(request.Type, config);
+            if (plannerError is not null)
+            {
+                return plannerError;
+            }
         }
 
         configJson = JsonSerializer.Serialize(config, ProtocolJson.Options);
         return null;
+    }
+
+    private static string? ValidatePlannerWidgetConfig(string type, JsonElement config)
+    {
+        if (config.TryGetProperty("title", out var title) && title.ValueKind != JsonValueKind.Null
+            && (title.ValueKind != JsonValueKind.String || title.GetString()!.Length > 40))
+        {
+            return "config.title must be a string of at most 40 characters";
+        }
+
+        switch (type)
+        {
+            case "tasks":
+                if (config.TryGetProperty("filter", out var filter) && filter.ValueKind != JsonValueKind.Null)
+                {
+                    var value = filter.ValueKind == JsonValueKind.String ? filter.GetString() : null;
+                    if (value is not ("pending" or "all"))
+                    {
+                        return "config.filter must be 'pending' or 'all'";
+                    }
+                }
+
+                if (config.TryGetProperty("category", out var category) && category.ValueKind != JsonValueKind.Null
+                    && (category.ValueKind != JsonValueKind.String || category.GetString()!.Length > 40))
+                {
+                    return "config.category must be a string of at most 40 characters";
+                }
+
+                return null;
+            case "calendar":
+                return null;
+            case "timer":
+                if (!config.TryGetProperty("seconds", out var secondsElement)
+                    || secondsElement.ValueKind != JsonValueKind.Number
+                    || !secondsElement.TryGetInt32(out var seconds)
+                    || seconds < 1
+                    || seconds > 86400)
+                {
+                    return "config.seconds must be an integer between 1 and 86400";
+                }
+
+                return null;
+            default:
+                return "Unsupported widget type";
+        }
     }
 
     private static bool RectsOverlap(int colA, int rowA, int colSpanA, int rowSpanA, int colB, int rowB, int colSpanB, int rowSpanB)

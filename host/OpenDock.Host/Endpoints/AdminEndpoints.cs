@@ -1,3 +1,4 @@
+using OpenDock.Host.Planner;
 using OpenDock.Host.Realtime;
 using OpenDock.Host.Workspaces;
 
@@ -48,6 +49,31 @@ public static class AdminEndpoints
         api.MapDelete("/widgets/{widgetId}", async (string widgetId, WorkspaceService workspaces, DockHub hub) =>
             await FinishAsync(await workspaces.DeleteWidgetAsync(widgetId), hub));
 
+        api.MapGet("/tasks", async (PlannerService planner) => Results.Json(await planner.GetTasksAsync()));
+
+        api.MapPost("/tasks", async (TaskRequest request, PlannerService planner, DockHub hub) =>
+            await FinishPlannerAsync(await planner.CreateTaskAsync(request), hub.BroadcastTasksAsync));
+
+        api.MapPut("/tasks/{taskId}", async (string taskId, TaskRequest request, PlannerService planner, DockHub hub) =>
+            await FinishPlannerAsync(await planner.UpdateTaskAsync(taskId, request), hub.BroadcastTasksAsync));
+
+        api.MapPost("/tasks/{taskId}/done", async (string taskId, TaskDoneRequest request, PlannerService planner, DockHub hub) =>
+            await FinishPlannerAsync(await planner.SetTaskDoneAsync(taskId, request.Done), hub.BroadcastTasksAsync));
+
+        api.MapDelete("/tasks/{taskId}", async (string taskId, PlannerService planner, DockHub hub) =>
+            await FinishPlannerAsync(await planner.DeleteTaskAsync(taskId), hub.BroadcastTasksAsync));
+
+        api.MapGet("/calendar", async (PlannerService planner) => Results.Json(await planner.GetCalendarAsync()));
+
+        api.MapPost("/calendar", async (EventRequest request, PlannerService planner, DockHub hub) =>
+            await FinishPlannerAsync(await planner.CreateEventAsync(request), hub.BroadcastCalendarAsync));
+
+        api.MapPut("/calendar/{eventId}", async (string eventId, EventRequest request, PlannerService planner, DockHub hub) =>
+            await FinishPlannerAsync(await planner.UpdateEventAsync(eventId, request), hub.BroadcastCalendarAsync));
+
+        api.MapDelete("/calendar/{eventId}", async (string eventId, PlannerService planner, DockHub hub) =>
+            await FinishPlannerAsync(await planner.DeleteEventAsync(eventId), hub.BroadcastCalendarAsync));
+
         api.MapGet("/pairing/pending", (DockHub hub) => Results.Json(hub.GetPending()));
 
         api.MapPost("/pairing/pending/{requestId}/approve", async (string requestId, DockHub hub) =>
@@ -76,6 +102,19 @@ public static class AdminEndpoints
         }
 
         await hub.BroadcastSyncAsync();
+        return Results.Json(result.State);
+    }
+
+    private static async Task<IResult> FinishPlannerAsync(PlannerMutation result, Func<Task> broadcast)
+    {
+        if (result.Error is not null)
+        {
+            return result.NotFound
+                ? Results.NotFound(new { error = result.Error })
+                : Results.BadRequest(new { error = result.Error });
+        }
+
+        await broadcast();
         return Results.Json(result.State);
     }
 }

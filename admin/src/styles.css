@@ -422,12 +422,162 @@ textarea {
   font-size: 13px;
 }
 
+.editor-form {
+  margin-bottom: 24px;
+  padding: 14px 16px;
+  border: 1px solid #2a2f36;
+  border-radius: 10px;
+  background: #15181c;
+}
+
+.editor-form h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #9aa3ad;
+}
+
+.form-grid label.span-2 {
+  grid-column: 1 / -1;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.task-card {
+  justify-content: flex-start;
+}
+
+.task-card.done .card-main strong {
+  text-decoration: line-through;
+  color: #8b95a1;
+}
+
+.task-check {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cal-month {
+  min-width: 160px;
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 20px;
+}
+
+.cal-weekday {
+  padding: 4px 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 82px;
+  padding: 5px 6px;
+  border: 1px solid #2a2f36;
+  border-radius: 7px;
+  background: #15181c;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.cal-cell:hover {
+  border-color: #3d6b8f;
+}
+
+.cal-cell.out {
+  opacity: 0.45;
+}
+
+.cal-cell.today .cal-day {
+  color: #6ee7a8;
+  font-weight: 700;
+}
+
+.cal-cell.selected {
+  border-color: #3d8f6a;
+  background: #182420;
+}
+
+.cal-day {
+  font-size: 12px;
+  color: #9aa3ad;
+}
+
+.cal-events {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cal-event {
+  width: 100%;
+  padding: 3px 5px;
+  border: 1px solid #2f4f6f;
+  border-radius: 4px;
+  background: #1a2a3a;
+  color: #cfe6ff;
+  font-size: 11px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-event:hover:not(:disabled) {
+  background: #223850;
+}
+
+.cal-event.active {
+  border-color: #3d8f6a;
+  background: #1b2b23;
+  color: #c7f9de;
+}
+
 @media (max-width: 680px) {
   .ws-layout {
     grid-template-columns: 1fr;
   }
 
-  .ws-form-grid {
+  .ws-form-grid,
+  .form-grid {
     grid-template-columns: 1fr;
   }
 }

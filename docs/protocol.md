@@ -1,6 +1,6 @@
 # OpenDock Protocol v0
 
-F3 scope: connectivity, discovery, pairing, workspace/command editor, workspace sync and command actions. Transport is plain HTTP + WebSocket on the LAN (TLS deferred).
+F4 scope: connectivity, discovery, pairing, workspace/command editor, workspace sync, command actions, and local tasks/calendar widgets. Transport is plain HTTP + WebSocket on the LAN (TLS deferred).
 
 ## Endpoints
 
@@ -47,7 +47,7 @@ All frames are JSON text:
 6. Tablet stores `host_ip`, `host_port`, `token`, `device_id`, `server_name` and is now connected.
 
 Unpaired sockets are allowed only `pairing_request`, `pairing_confirm`, `auth` and `ping`.
-Authenticated-only messages: `sync_request`, `execute_action`; otherwise the host replies `error` with code `unauthenticated`.
+Authenticated-only messages: `sync_request`, `execute_action`, `tasks_request`, `calendar_request`, `task_set_done`, `task_delete`, `event_delete`; otherwise the host replies `error` with code `unauthenticated`.
 
 ### Client -> server
 
@@ -84,6 +84,33 @@ Authenticated-only messages: `sync_request`, `execute_action`; otherwise the hos
 { "type": "execute_action", "id": "6", "payload": { "widgetId": "widget-id" } }
 ```
 The host resolves the widget by id and runs its configured action; the tablet never sends raw action parameters.
+
+`tasks_request`
+```json
+{ "type": "tasks_request", "id": "7", "payload": {} }
+```
+
+`calendar_request`
+```json
+{ "type": "calendar_request", "id": "8", "payload": {} }
+```
+
+`task_set_done`
+```json
+{ "type": "task_set_done", "id": "9", "payload": { "taskId": "task-id", "done": true } }
+```
+
+`task_delete`
+```json
+{ "type": "task_delete", "id": "10", "payload": { "taskId": "task-id" } }
+```
+
+`event_delete`
+```json
+{ "type": "event_delete", "id": "11", "payload": { "eventId": "event-id" } }
+```
+
+Task and event creation/editing is done only from the admin UI; the tablet only toggles completion, deletes and reads. The three mutation messages validate ids on the host and broadcast the full updated state to every authenticated tablet. Missing ids reply `error` with `bad_request`; unknown ids reply `error` with `not_found`. The mutations do not send a direct reply on success (the broadcast is the confirmation).
 
 ### Server -> client
 
@@ -138,6 +165,35 @@ Sent in reply to `sync_request` (with the request `id`) and also pushed unsolici
 ```
 Grid positions are 0-based cells; `col + colSpan <= cols`, `row + rowSpan <= rows`. Unknown widget types must be ignored by clients.
 
+Widget types and `config`:
+
+| Type | Config | Tablet behavior |
+| --- | --- | --- |
+| `command_button` | `label` (required, ≤40), `icon?` (≤32), `action` | Tap executes the host action |
+| `tasks` | `title?` (≤40, default "Tareas"), `filter?` (`pending` default, or `all`), `category?` (≤40, case-insensitive match) | Tap checkbox toggles `done`; tap `×` confirms delete |
+| `calendar` | `title?` (≤40, default "Calendario") | `‹`/`›` change month, tap a day to list its events, tap an event and confirm to delete it |
+| `timer` | `label?` (≤40, default "Temporizador"), `seconds` (required int 1..86400) | Tap starts/pauses/restarts, long-press resets; vibrates when finished |
+
+`tasks_state`
+Sent in reply to `tasks_request` (with the request `id`) and pushed unsolicited (`id: null`) after any task mutation (admin API or tablet WebSocket).
+```json
+{ "type": "tasks_state", "id": "7", "payload": { "tasks": [ {
+  "id": "task-id", "title": "Comprar pan", "notes": null, "dueDate": "2026-12-20",
+  "priority": "high", "category": "Casa", "done": false, "createdAt": "2026-12-18T22:00:00+00:00", "completedAt": null
+} ] } }
+```
+Ordering: pending first, then tasks with a due date, due date ascending, priority (`high`, `normal`, `low`), creation time. `priority` is `low`, `normal` or `high`.
+
+`calendar_state`
+Sent in reply to `calendar_request` (with the request `id`) and pushed unsolicited (`id: null`) after any event mutation.
+```json
+{ "type": "calendar_state", "id": "8", "payload": { "events": [ {
+  "id": "event-id", "title": "Dentista", "date": "2026-12-22",
+  "startTime": "10:30", "endTime": "11:15", "notes": null, "createdAt": "2026-12-18T22:00:00+00:00"
+} ] } }
+```
+Ordering: `date` ascending, then `startTime` (all-day events first). `startTime`/`endTime` use `HH:mm` and are optional.
+
 `action_result`
 ```json
 { "type": "action_result", "id": "6", "payload": {
@@ -178,21 +234,33 @@ Sent when a device is revoked from the admin UI; the socket is closed afterwards
 | POST | `/api/workspaces/{workspaceId}/widgets` | Create widget `{type, col, row, colSpan, rowSpan, config}` |
 | PUT | `/api/widgets/{widgetId}` | Update widget (same body as create) |
 | DELETE | `/api/widgets/{widgetId}` | Delete widget |
-
-Every successful workspace/widget mutation returns the full state (same shape as `sync_state`) and broadcasts `sync_state` to connected tablets. Errors return `{ "error": "message" }` with `400` (validation) or `404` (missing id).
-
-Validation rules: workspace name 1–40 chars; `cols`/`rows` 1–8; widget type `command_button`; spans >= 1; widget must fit inside the grid and must not overlap another widget in the same workspace; `config.label` required (max 40 chars); `config.icon` optional string (max 32 chars); `config.action.type` must be a known action and its params are validated on save with the same rules used at execution time.
+| GET | `/api/tasks` | Tasks (same payload as `tasks_state`) |
+| POST | `/api/tasks` | Create task `{title, dueDate?, priority?, category?, notes?}` |
+| PUT | `/api/tasks/{taskId}` | Update task (same body as create) |
+| POST | `/api/tasks/{taskId}/done` | Set completion `{done: bool}` |
+| DELETE | `/api/tasks/{taskId}` | Delete task |
+| GET | `/api/calendar` | Calendar events (same payload as `calendar_state`) |
+| POST | `/api/calendar` | Create event `{title, date, startTime?, endTime?, notes?}` |
+| PUT | `/api/calendar/{eventId}` | Update event (same body as create) |
+| DELETE | `/api/calendar/{eventId}` | Delete event |
 | GET | `/api/pairing/pending` | Pending pairing requests |
 | POST | `/api/pairing/pending/{requestId}/approve` | Approve on PC; asks tablet to confirm |
 | POST | `/api/pairing/pending/{requestId}/reject` | Reject request |
 | POST | `/api/devices/{deviceId}/revoke` | Revoke device and disconnect it |
+
+Every successful workspace/widget mutation returns the full state (same shape as `sync_state`) and broadcasts `sync_state` to connected tablets. Task and event mutations return the full `tasks_state` / `calendar_state` payload and broadcast it to connected tablets. Errors return `{ "error": "message" }` with `400` (validation) or `404` (missing id).
+
+Workspace/widget validation rules: workspace name 1–40 chars; `cols`/`rows` 1–8; widget type `command_button`, `tasks`, `calendar` or `timer`; spans >= 1; widget must fit inside the grid and must not overlap another widget in the same workspace; for `command_button`, `config.label` required (max 40 chars), `config.icon` optional string (max 32 chars), `config.action.type` must be a known action and its params are validated on save with the same rules used at execution time; for other types see the widget config table above.
+
+Planner validation rules: task `title` 1–80 chars, `notes` ≤500, `dueDate` optional `yyyy-MM-dd`, `priority` `low`/`normal`/`high` (default `normal`), `category` ≤40. Event `title` 1–80 chars, `date` required `yyyy-MM-dd`, `startTime`/`endTime` optional `HH:mm` with `endTime >= startTime`, `notes` ≤500.
 
 ## Storage
 
 - Tokens: 32 random bytes, base64url; only SHA-256 hex hash stored in SQLite.
 - Pending pairings live in memory and expire when the socket disconnects.
 - Re-pairing reuses the device row matched by `installId` and rotates the token.
-- Workspaces/Widgets tables are created with `CREATE TABLE IF NOT EXISTS` on startup so existing databases are preserved; the default "Principal" 4×4 workspace is seeded only when none exists.
+- Workspaces/Widgets/Tasks/CalendarEvents tables are created with `CREATE TABLE IF NOT EXISTS` on startup so existing databases are preserved; the default "Principal" 4×4 workspace is seeded only when none exists.
+- Tasks and calendar events live in SQLite on the host only; the tablet receives full snapshots and holds no local database.
 
 ## Actions
 

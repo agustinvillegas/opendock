@@ -32,6 +32,30 @@ public static class DatabaseInitializer
             )
             """);
         db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_Widgets_WorkspaceId" ON "Widgets" ("WorkspaceId")""");
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "Tasks" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_Tasks" PRIMARY KEY,
+                "Title" TEXT NOT NULL,
+                "Notes" TEXT NULL,
+                "DueDate" TEXT NULL,
+                "Priority" TEXT NOT NULL,
+                "Category" TEXT NULL,
+                "Done" INTEGER NOT NULL,
+                "CreatedAt" TEXT NOT NULL,
+                "CompletedAt" TEXT NULL
+            )
+            """);
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE IF NOT EXISTS "CalendarEvents" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_CalendarEvents" PRIMARY KEY,
+                "Title" TEXT NOT NULL,
+                "Date" TEXT NOT NULL,
+                "StartTime" TEXT NULL,
+                "EndTime" TEXT NULL,
+                "Notes" TEXT NULL,
+                "CreatedAt" TEXT NOT NULL
+            )
+            """);
 
         if (!db.Workspaces.Any())
         {

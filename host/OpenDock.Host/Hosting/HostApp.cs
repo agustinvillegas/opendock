@@ -6,6 +6,7 @@ using OpenDock.Host.Data;
 using OpenDock.Host.Discovery;
 using OpenDock.Host.Endpoints;
 using OpenDock.Host.Logging;
+using OpenDock.Host.Planner;
 using OpenDock.Host.Realtime;
 using OpenDock.Host.Workspaces;
 
@@ -37,6 +38,7 @@ public static class HostApp
         builder.Services.AddSingleton<DockHub>();
         builder.Services.AddSingleton<WorkspaceService>();
         builder.Services.AddSingleton<ActionService>();
+        builder.Services.AddSingleton<PlannerService>();
         builder.Services.AddHostedService<DiscoveryResponder>();
 
         var app = builder.Build();

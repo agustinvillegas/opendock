@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using OpenDock.Host.Actions;
 using OpenDock.Host.Data;
+using OpenDock.Host.Planner;
 using OpenDock.Host.Protocol;
 using OpenDock.Host.Workspaces;
 
@@ -19,6 +20,7 @@ public sealed class DockHub
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WorkspaceService _workspaceService;
     private readonly ActionService _actionService;
+    private readonly PlannerService _plannerService;
     private readonly ILogger<DockHub> _logger;
     private readonly string _serverName;
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
@@ -29,12 +31,14 @@ public sealed class DockHub
         IServiceScopeFactory scopeFactory,
         WorkspaceService workspaceService,
         ActionService actionService,
+        PlannerService plannerService,
         IConfiguration configuration,
         ILogger<DockHub> logger)
     {
         _scopeFactory = scopeFactory;
         _workspaceService = workspaceService;
         _actionService = actionService;
+        _plannerService = plannerService;
         _logger = logger;
         var configuredName = configuration["Server:Name"];
         _serverName = string.IsNullOrWhiteSpace(configuredName) ? Environment.MachineName : configuredName.Trim();
@@ -106,7 +110,13 @@ public sealed class DockHub
             d.LastSeenAt)).ToList();
     }
 
-    public async Task BroadcastSyncAsync()
+    public Task BroadcastSyncAsync() => BroadcastToAuthenticatedAsync("sync_state", _workspaceService.GetSyncStateAsync);
+
+    public Task BroadcastTasksAsync() => BroadcastToAuthenticatedAsync("tasks_state", _plannerService.GetTasksAsync);
+
+    public Task BroadcastCalendarAsync() => BroadcastToAuthenticatedAsync("calendar_state", _plannerService.GetCalendarAsync);
+
+    private async Task BroadcastToAuthenticatedAsync(string type, Func<Task<object>> getPayload)
     {
         var targets = _sessions.Values
             .Where(s => s.Authenticated && s.Socket.State == WebSocketState.Open)
@@ -116,13 +126,13 @@ public sealed class DockHub
             return;
         }
 
-        var state = await _workspaceService.GetSyncStateAsync();
+        var payload = await getPayload();
         foreach (var session in targets)
         {
-            await SendAsync(session, "sync_state", null, state);
+            await SendAsync(session, type, null, payload);
         }
 
-        _logger.LogInformation("Broadcast sync_state to {Count} device(s)", targets.Count);
+        _logger.LogInformation("Broadcast {Type} to {Count} device(s)", type, targets.Count);
     }
 
     public async Task<bool> ApprovePendingAsync(string requestId)
@@ -295,6 +305,21 @@ public sealed class DockHub
                 break;
             case "execute_action":
                 await HandleExecuteActionAsync(session, envelope);
+                break;
+            case "tasks_request":
+                await HandleTasksRequestAsync(session, envelope);
+                break;
+            case "calendar_request":
+                await HandleCalendarRequestAsync(session, envelope);
+                break;
+            case "task_set_done":
+                await HandleTaskSetDoneAsync(session, envelope);
+                break;
+            case "task_delete":
+                await HandleTaskDeleteAsync(session, envelope);
+                break;
+            case "event_delete":
+                await HandleEventDeleteAsync(session, envelope);
                 break;
             default:
                 if (!session.Authenticated)
@@ -562,6 +587,103 @@ public sealed class DockHub
                 });
             }
         });
+    }
+
+    private async Task HandleTasksRequestAsync(Session session, Envelope envelope)
+    {
+        if (!session.Authenticated)
+        {
+            await SendErrorAsync(session, envelope.Id, "unauthenticated", "Authenticate first");
+            return;
+        }
+
+        await SendAsync(session, "tasks_state", envelope.Id, await _plannerService.GetTasksAsync());
+    }
+
+    private async Task HandleCalendarRequestAsync(Session session, Envelope envelope)
+    {
+        if (!session.Authenticated)
+        {
+            await SendErrorAsync(session, envelope.Id, "unauthenticated", "Authenticate first");
+            return;
+        }
+
+        await SendAsync(session, "calendar_state", envelope.Id, await _plannerService.GetCalendarAsync());
+    }
+
+    private async Task HandleTaskSetDoneAsync(Session session, Envelope envelope)
+    {
+        if (!session.Authenticated)
+        {
+            await SendErrorAsync(session, envelope.Id, "unauthenticated", "Authenticate first");
+            return;
+        }
+
+        var taskId = GetString(envelope.Payload, "taskId");
+        if (string.IsNullOrWhiteSpace(taskId))
+        {
+            await SendErrorAsync(session, envelope.Id, "bad_request", "taskId is required");
+            return;
+        }
+
+        var result = await _plannerService.SetTaskDoneAsync(taskId, GetBool(envelope.Payload, "done"));
+        if (result.Error is not null)
+        {
+            await SendErrorAsync(session, envelope.Id, result.NotFound ? "not_found" : "bad_request", result.Error);
+            return;
+        }
+
+        await BroadcastTasksAsync();
+    }
+
+    private async Task HandleTaskDeleteAsync(Session session, Envelope envelope)
+    {
+        if (!session.Authenticated)
+        {
+            await SendErrorAsync(session, envelope.Id, "unauthenticated", "Authenticate first");
+            return;
+        }
+
+        var taskId = GetString(envelope.Payload, "taskId");
+        if (string.IsNullOrWhiteSpace(taskId))
+        {
+            await SendErrorAsync(session, envelope.Id, "bad_request", "taskId is required");
+            return;
+        }
+
+        var result = await _plannerService.DeleteTaskAsync(taskId);
+        if (result.Error is not null)
+        {
+            await SendErrorAsync(session, envelope.Id, result.NotFound ? "not_found" : "bad_request", result.Error);
+            return;
+        }
+
+        await BroadcastTasksAsync();
+    }
+
+    private async Task HandleEventDeleteAsync(Session session, Envelope envelope)
+    {
+        if (!session.Authenticated)
+        {
+            await SendErrorAsync(session, envelope.Id, "unauthenticated", "Authenticate first");
+            return;
+        }
+
+        var eventId = GetString(envelope.Payload, "eventId");
+        if (string.IsNullOrWhiteSpace(eventId))
+        {
+            await SendErrorAsync(session, envelope.Id, "bad_request", "eventId is required");
+            return;
+        }
+
+        var result = await _plannerService.DeleteEventAsync(eventId);
+        if (result.Error is not null)
+        {
+            await SendErrorAsync(session, envelope.Id, result.NotFound ? "not_found" : "bad_request", result.Error);
+            return;
+        }
+
+        await BroadcastCalendarAsync();
     }
 
     private void Cleanup(Session session)

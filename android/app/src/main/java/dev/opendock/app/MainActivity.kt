@@ -31,6 +31,8 @@ class MainActivity : Activity(), DockController.Callback {
     private lateinit var pager: ViewPager
     private lateinit var adapter: WorkspaceAdapter
     private var workspaces: List<WorkspaceDto> = emptyList()
+    private var tasks: List<TaskDto> = emptyList()
+    private var events: List<CalendarEventDto> = emptyList()
     private var lastState = DockController.State.UNPAIRED
     private var lastDetail: String? = null
 
@@ -120,6 +122,16 @@ class MainActivity : Activity(), DockController.Callback {
         updateIndicator()
     }
 
+    override fun onTasks(tasks: List<TaskDto>) {
+        this.tasks = tasks
+        adapter.notifyDataSetChanged()
+    }
+
+    override fun onCalendar(events: List<CalendarEventDto>) {
+        this.events = events
+        adapter.notifyDataSetChanged()
+    }
+
     override fun onActionResult(result: ActionResultDto) {
         val text = if (result.status == "success") {
             when {
@@ -188,6 +200,38 @@ class MainActivity : Activity(), DockController.Callback {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private fun createWidgetView(widget: WidgetDto, context: android.content.Context): View? {
+        return when (widget.type) {
+            "command_button" -> Button(context).apply {
+                text = widget.label()
+                textSize = 16f
+                isAllCaps = false
+                setTextColor(0xFFE6E8EB.toInt())
+                setBackgroundResource(R.drawable.button_command)
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                setOnClickListener { controller.executeWidget(widget.id) }
+            }
+
+            "tasks" -> TasksWidgetView(
+                context,
+                widget,
+                tasks,
+                { id, done -> controller.setTaskDone(id, done) },
+                { id -> controller.deleteTask(id) }
+            )
+
+            "calendar" -> CalendarWidgetView(context, widget, events, { id -> controller.deleteEvent(id) })
+
+            "timer" -> TimerWidgetView(context, widget)
+
+            else -> null
+        }
+    }
+
     private inner class WorkspaceAdapter : PagerAdapter() {
         override fun getCount(): Int = workspaces.size
 
@@ -200,20 +244,8 @@ class MainActivity : Activity(), DockController.Callback {
             grid.setPadding(pad, pad, pad, pad)
             grid.setGrid(workspace.cols, workspace.rows)
             for (widget in workspace.widgets) {
-                if (widget.type != "command_button") continue
-                val button = Button(container.context)
-                button.text = widget.label()
-                button.textSize = 16f
-                button.isAllCaps = false
-                button.setTextColor(0xFFE6E8EB.toInt())
-                button.setBackgroundResource(R.drawable.button_command)
-                button.minWidth = 0
-                button.minimumWidth = 0
-                button.minHeight = 0
-                button.minimumHeight = 0
-                button.setPadding(dp(10), dp(10), dp(10), dp(10))
-                button.setOnClickListener { controller.executeWidget(widget.id) }
-                grid.addWidget(button, widget.col, widget.row, widget.colSpan, widget.rowSpan)
+                val view = createWidgetView(widget, container.context) ?: continue
+                grid.addWidget(view, widget.col, widget.row, widget.colSpan, widget.rowSpan)
             }
             container.addView(grid)
             return grid

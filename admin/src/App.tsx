@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import WorkspacesEditor from './WorkspacesEditor';
+import TasksPanel from './TasksPanel';
+import CalendarPanel from './CalendarPanel';
 
 interface Health {
   status: string;
@@ -51,7 +53,7 @@ export default function App() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [tab, setTab] = useState<'devices' | 'workspaces'>('devices');
+  const [tab, setTab] = useState<'devices' | 'workspaces' | 'tasks' | 'calendar'>('devices');
 
   const refresh = useCallback(async () => {
     try {
@@ -106,12 +108,28 @@ export default function App() {
         <button className={tab === 'workspaces' ? 'active' : ''} onClick={() => setTab('workspaces')}>
           Workspaces
         </button>
+        <button className={tab === 'tasks' ? 'active' : ''} onClick={() => setTab('tasks')}>
+          Tareas
+        </button>
+        <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}>
+          Calendario
+        </button>
       </nav>
 
       {tab === 'workspaces' ? (
         <section>
           <h2>Workspaces</h2>
           <WorkspacesEditor />
+        </section>
+      ) : tab === 'tasks' ? (
+        <section>
+          <h2>Tareas</h2>
+          <TasksPanel />
+        </section>
+      ) : tab === 'calendar' ? (
+        <section>
+          <h2>Calendario</h2>
+          <CalendarPanel />
         </section>
       ) : (
         <>

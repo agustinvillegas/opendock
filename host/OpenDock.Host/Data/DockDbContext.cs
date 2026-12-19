@@ -7,6 +7,8 @@ public sealed class DockDbContext(DbContextOptions<DockDbContext> options) : DbC
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<Workspace> Workspaces => Set<Workspace>();
     public DbSet<Widget> Widgets => Set<Widget>();
+    public DbSet<TaskItem> Tasks => Set<TaskItem>();
+    public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -17,6 +19,11 @@ public sealed class DockDbContext(DbContextOptions<DockDbContext> options) : DbC
         modelBuilder.Entity<Workspace>().HasKey(w => w.Id);
         modelBuilder.Entity<Widget>().HasKey(w => w.Id);
         modelBuilder.Entity<Widget>().HasIndex(w => w.WorkspaceId);
+
+        modelBuilder.Entity<TaskItem>().ToTable("Tasks");
+        modelBuilder.Entity<TaskItem>().HasKey(t => t.Id);
+        modelBuilder.Entity<CalendarEvent>().ToTable("CalendarEvents");
+        modelBuilder.Entity<CalendarEvent>().HasKey(e => e.Id);
     }
 }
 
@@ -53,4 +60,28 @@ public sealed class Widget
     public int ColSpan { get; set; } = 1;
     public int RowSpan { get; set; } = 1;
     public string ConfigJson { get; set; } = "{}";
+}
+
+public sealed class TaskItem
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+    public string? DueDate { get; set; }
+    public string Priority { get; set; } = "normal";
+    public string? Category { get; set; }
+    public bool Done { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
+public sealed class CalendarEvent
+{
+    public string Id { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Date { get; set; } = string.Empty;
+    public string? StartTime { get; set; }
+    public string? EndTime { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
