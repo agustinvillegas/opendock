@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent as React
 
 interface WidgetConfig {
   label?: string;
-  icon?: string;
   action?: { type?: string; params?: Record<string, unknown> };
   title?: string;
   category?: string;
@@ -35,7 +34,6 @@ interface SyncState {
 interface WidgetForm {
   widgetType: string;
   label: string;
-  icon: string;
   actionType: string;
   title: string;
   category: string;
@@ -97,7 +95,6 @@ function emptyForm(workspace: Workspace): WidgetForm {
   return {
     widgetType: 'command_button',
     label: 'Botón',
-    icon: '',
     actionType: 'system.lock',
     title: '',
     category: '',
@@ -126,7 +123,6 @@ function formFromWidget(widget: Widget): WidgetForm {
   return {
     widgetType: widget.type,
     label: widget.config.label ?? '',
-    icon: widget.config.icon ?? '',
     actionType: type,
     title: widget.config.title ?? '',
     category: widget.config.category ?? '',
@@ -196,7 +192,6 @@ function buildConfig(form: WidgetForm): WidgetConfig {
   }
 
   const config: WidgetConfig = { label: form.label.trim(), action };
-  if (form.icon.trim()) config.icon = form.icon.trim();
   return config;
 }
 
@@ -739,9 +734,7 @@ export default function WorkspacesEditor() {
                         />
                       </label>
                       <label>
-                        Icono (opcional)
-                        <input
-                          value={form.icon}
+                        label: 'Icono', // Removed
                           maxLength={32}
                           placeholder="lock, folder…"
                           onChange={(event) => updateForm({ icon: event.target.value })}
