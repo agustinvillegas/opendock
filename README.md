@@ -18,7 +18,46 @@ The system follows a client-server architecture:
 
 - **Windows PC (Host)**: Runs the backend services, manages persistent data, executes authorized actions, and provides a web-based administration interface
 - **Android Tablet (Client)**: Runs a native application that communicates with the PC over the local Wi-Fi network
+<<<<<<< HEAD
 - 
+=======
+
+```
+                  LOCAL WI-FI NETWORK
+
+┌─────────────────────────┐
+│      Android Tablet     │
+│  Native Android App     │
+│                       │
+│  ├── Workspace UI       │
+│  ├── Calendar UI        │
+│  ├── Tasks UI           │
+│  └── WebSocket Client   │
+└────────────┬────────────┘
+             │
+             │ WebSocket / HTTP
+             │ JSON Protocol
+             │
+┌────────────▼────────────┐
+│       Windows PC        │
+│                       │
+│   Dock Host (Kestrel)   │
+│                       │
+│  ├── HTTP Server        │
+│  ├── WebSocket Server   │
+│  ├── Command Engine     │
+│  ├── Calendar Module    │
+│  ├── Task Module        │
+│  ├── Workspace Manager │
+│  └── SQLite Database    │
+│                       │
+│  Web Administration UI  │
+└─────────────────────────┘
+```
+
+## Core Features
+
+>>>>>>> 08c90d2ba9afb91b65b2dd34eef6d675856c8c14
 ### Workspaces
 
 The tablet interface is organized into independent workspaces. Users can switch between workspaces without navigating through multiple application screens.
@@ -49,6 +88,7 @@ Customization is primarily performed from the Windows PC via a web-based adminis
 ## Technology Stack
 
 ### Windows Backend
+<<<<<<< HEAD
 - **Language**: C# .net 10.0
 - **Framework**: ASP.NET Core / Kestrel
 - **Database**: sqlite
@@ -77,6 +117,38 @@ Customization is primarily performed from the Windows PC via a web-based adminis
 2. install the debug apk: `.\gradlew.bat -q assembleDebug`
 3. install via: `adb install app-debug.apk`
 4. connect to the same wifi network as the pc
+=======
+- **Language**: C# .NET 10.0-windows
+- **Framework**: ASP.NET Core / Kestrel
+- **Database**: SQLite
+- **Communication**: WebSockets (primary), HTTP (configuration/health checks)
+
+### Android Client
+- **Language**: Kotlin
+- **UI**: Traditional Android Views with XML layouts
+- **Min SDK**: 21 (Android 5.0)
+- **Target SDK**: 35
+
+### Administration Interface
+- **Framework**: React with TypeScript/Vite
+- **Build**: `npm run build`
+
+## Installation
+
+### Windows Host
+
+1. Ensure .NET 10.0 SDK is installed
+2. Run: `dotnet build OpenDock.slnx`
+3. Run the host: `OpenDock.Host.exe` (or headless: `--headless`)
+4. Default port: 5123 (bind 0.0.0.0)
+
+### Android Tablet
+
+1. Enable USB debugging or set up Wi-Fi ADB
+2. Install the debug APK: `.\gradlew.bat -q assembleDebug`
+3. Install via: `adb install app-debug.apk`
+4. Connect to the same Wi-Fi network as the PC
+>>>>>>> 08c90d2ba9afb91b65b2dd34eef6d675856c8c14
 
 ### Administration Interface
 
@@ -113,6 +185,7 @@ dotnet run --project OpenDock.slnx
 - Explicitly registered actions (no arbitrary PowerShell/CMD execution)
 - Parameter validation on all action requests
 
+<<<<<<< HEAD
 ## filetree
 
 ```
@@ -137,6 +210,32 @@ C:\dev\opendock\
 │   └── widgets/           
 │
 └── docs/                  
+=======
+## Project Structure
+
+```
+C:\dev\opendock\
+├── host/                  # Windows backend (C#)
+│   ├── OpenDock.Host/     # Main host application
+│   ├── CustomWidgets/     # Custom widget support (F5)
+│   ├── Actions/           # Action executors (volume, lock, etc.)
+│   ├── Data/              # SQLite database & EF Core
+│   ├── Realtime/          # WebSocket hub (DockHub)
+│   └── Endpoints/         # API endpoints
+│
+├── admin/                 # Web administration interface (React TS)
+│   ├── src/               # Source files
+│   └── package.json       # Dependencies and build scripts
+│
+├── android/               # Android native client (Kotlin)
+│   ├── app/               # Application source
+│   └── gradlew.bat        # Build wrapper
+│
+├── examples/              # Example widgets and configs
+│   └── widgets/           # Example widget definitions
+│
+└── docs/                  # Documentation (protocol.md removed per user)
+>>>>>>> 08c90d2ba9afb91b65b2dd34eef6d675856c8c14
 ```
 
 ## API Endpoints (Selected)
