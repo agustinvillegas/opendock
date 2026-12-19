@@ -9,6 +9,12 @@ public sealed class SystemLockAction : IActionExecutor
 {
     public string Type => "system.lock";
 
+    public bool TryValidateParameters(JsonElement? parameters, out string? error)
+    {
+        error = null;
+        return true;
+    }
+
     public Task<ActionOutcome> ExecuteAsync(JsonElement? parameters, CancellationToken cancellationToken)
     {
         var ok = LockWorkStation();
@@ -25,19 +31,16 @@ public sealed class VolumeSetAction : IActionExecutor
 {
     public string Type => "volume.set";
 
+    public bool TryValidateParameters(JsonElement? parameters, out string? error)
+    {
+        return TryGetValue(parameters, out _, out error);
+    }
+
     public Task<ActionOutcome> ExecuteAsync(JsonElement? parameters, CancellationToken cancellationToken)
     {
-        if (parameters is not { ValueKind: JsonValueKind.Object } obj
-            || !obj.TryGetProperty("value", out var valueElement)
-            || valueElement.ValueKind != JsonValueKind.Number
-            || !valueElement.TryGetInt32(out var value))
+        if (!TryGetValue(parameters, out var value, out var error))
         {
-            return Task.FromResult(ActionOutcome.Failure("Parameter 'value' (integer) is required"));
-        }
-
-        if (value < 0 || value > 100)
-        {
-            return Task.FromResult(ActionOutcome.Failure("Parameter 'value' must be between 0 and 100"));
+            return Task.FromResult(ActionOutcome.Failure(error!));
         }
 
         try
@@ -52,34 +55,50 @@ public sealed class VolumeSetAction : IActionExecutor
             return Task.FromResult(ActionOutcome.Failure($"Audio device unavailable: {ex.Message}"));
         }
     }
+
+    private static bool TryGetValue(JsonElement? parameters, out int value, out string? error)
+    {
+        value = 0;
+        error = null;
+        if (parameters is not { ValueKind: JsonValueKind.Object } obj
+            || !obj.TryGetProperty("value", out var valueElement)
+            || valueElement.ValueKind != JsonValueKind.Number
+            || !valueElement.TryGetInt32(out value))
+        {
+            error = "Parameter 'value' (integer 0..100) is required";
+            return false;
+        }
+
+        if (value < 0 || value > 100)
+        {
+            error = "Parameter 'value' must be between 0 and 100";
+            return false;
+        }
+
+        return true;
+    }
 }
 
 public sealed class ApplicationLaunchAction : IActionExecutor
 {
     public string Type => "application.launch";
 
+    public bool TryValidateParameters(JsonElement? parameters, out string? error)
+    {
+        return TryParse(parameters, out _, out _, out error);
+    }
+
     public Task<ActionOutcome> ExecuteAsync(JsonElement? parameters, CancellationToken cancellationToken)
     {
-        if (parameters is not { ValueKind: JsonValueKind.Object } obj)
+        if (!TryParse(parameters, out var rawPath, out var args, out var error))
         {
-            return Task.FromResult(ActionOutcome.Failure("Parameters object is required"));
+            return Task.FromResult(ActionOutcome.Failure(error!));
         }
 
-        var path = ActionJson.GetString(obj, "path");
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return Task.FromResult(ActionOutcome.Failure("Parameter 'path' is required"));
-        }
-
-        path = Environment.ExpandEnvironmentVariables(path);
+        var path = Environment.ExpandEnvironmentVariables(rawPath!);
         if (!File.Exists(path))
         {
             return Task.FromResult(ActionOutcome.Failure($"File not found: {path}"));
-        }
-
-        if (!ActionJson.TryGetStringArray(obj, "args", out var args, out var argsError))
-        {
-            return Task.FromResult(ActionOutcome.Failure(argsError!));
         }
 
         try
@@ -103,11 +122,50 @@ public sealed class ApplicationLaunchAction : IActionExecutor
             return Task.FromResult(ActionOutcome.Failure(ex.Message));
         }
     }
+
+    private static bool TryParse(JsonElement? parameters, out string? path, out string[] args, out string? error)
+    {
+        path = null;
+        args = [];
+        error = null;
+        if (parameters is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            error = "Parameters object is required";
+            return false;
+        }
+
+        path = ActionJson.GetString(obj, "path");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            error = "Parameter 'path' is required";
+            return false;
+        }
+
+        return ActionJson.TryGetStringArray(obj, "args", out args, out error);
+    }
 }
 
 public sealed class FolderOpenAction : IActionExecutor
 {
     public string Type => "folder.open";
+
+    public bool TryValidateParameters(JsonElement? parameters, out string? error)
+    {
+        error = null;
+        if (parameters is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            error = "Parameters object is required";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(ActionJson.GetString(obj, "path")))
+        {
+            error = "Parameter 'path' is required";
+            return false;
+        }
+
+        return true;
+    }
 
     public Task<ActionOutcome> ExecuteAsync(JsonElement? parameters, CancellationToken cancellationToken)
     {
@@ -116,13 +174,13 @@ public sealed class FolderOpenAction : IActionExecutor
             return Task.FromResult(ActionOutcome.Failure("Parameters object is required"));
         }
 
-        var path = ActionJson.GetString(obj, "path");
-        if (string.IsNullOrWhiteSpace(path))
+        var rawPath = ActionJson.GetString(obj, "path");
+        if (string.IsNullOrWhiteSpace(rawPath))
         {
             return Task.FromResult(ActionOutcome.Failure("Parameter 'path' is required"));
         }
 
-        path = Environment.ExpandEnvironmentVariables(path);
+        var path = Environment.ExpandEnvironmentVariables(rawPath);
         if (!Directory.Exists(path))
         {
             return Task.FromResult(ActionOutcome.Failure($"Directory not found: {path}"));
@@ -149,31 +207,25 @@ public sealed class ProcessRunAction : IActionExecutor
 
     public string Type => "process.run";
 
+    public bool TryValidateParameters(JsonElement? parameters, out string? error)
+    {
+        return TryParse(parameters, out _, out error);
+    }
+
     public async Task<ActionOutcome> ExecuteAsync(JsonElement? parameters, CancellationToken cancellationToken)
     {
-        if (parameters is not { ValueKind: JsonValueKind.Object } obj)
+        if (!TryParse(parameters, out var options, out var error))
         {
-            return ActionOutcome.Failure("Parameters object is required");
+            return ActionOutcome.Failure(error!);
         }
 
-        var file = ActionJson.GetString(obj, "file");
-        if (string.IsNullOrWhiteSpace(file))
-        {
-            return ActionOutcome.Failure("Parameter 'file' is required");
-        }
-
-        file = Environment.ExpandEnvironmentVariables(file);
+        var file = Environment.ExpandEnvironmentVariables(options!.File);
         if (!File.Exists(file))
         {
             return ActionOutcome.Failure($"Executable not found: {file}");
         }
 
-        if (!ActionJson.TryGetStringArray(obj, "args", out var args, out var argsError))
-        {
-            return ActionOutcome.Failure(argsError!);
-        }
-
-        var workingDir = ActionJson.GetString(obj, "workingDir");
+        var workingDir = options.WorkingDir;
         if (!string.IsNullOrWhiteSpace(workingDir))
         {
             workingDir = Environment.ExpandEnvironmentVariables(workingDir);
@@ -181,15 +233,6 @@ public sealed class ProcessRunAction : IActionExecutor
             {
                 return ActionOutcome.Failure($"Working directory not found: {workingDir}");
             }
-        }
-
-        var detach = ActionJson.GetBool(obj, "detach", false);
-        var timeoutSeconds = DefaultTimeoutSeconds;
-        if (obj.TryGetProperty("timeoutSeconds", out var timeoutElement)
-            && timeoutElement.ValueKind == JsonValueKind.Number
-            && timeoutElement.TryGetInt32(out var parsedTimeout))
-        {
-            timeoutSeconds = Math.Clamp(parsedTimeout, 1, 120);
         }
 
         try
@@ -205,12 +248,12 @@ public sealed class ProcessRunAction : IActionExecutor
                 info.WorkingDirectory = workingDir;
             }
 
-            foreach (var arg in args)
+            foreach (var arg in options.Args)
             {
                 info.ArgumentList.Add(arg);
             }
 
-            if (!detach)
+            if (!options.Detach)
             {
                 info.RedirectStandardOutput = true;
                 info.RedirectStandardError = true;
@@ -222,7 +265,7 @@ public sealed class ProcessRunAction : IActionExecutor
                 return ActionOutcome.Failure("Process could not be started");
             }
 
-            if (detach)
+            if (options.Detach)
             {
                 return ActionOutcome.Success("Started");
             }
@@ -230,7 +273,7 @@ public sealed class ProcessRunAction : IActionExecutor
             var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
             var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
 
             try
             {
@@ -248,7 +291,7 @@ public sealed class ProcessRunAction : IActionExecutor
 
                 return cancellationToken.IsCancellationRequested
                     ? ActionOutcome.Failure("Cancelled")
-                    : ActionOutcome.Failure($"Timed out after {timeoutSeconds}s");
+                    : ActionOutcome.Failure($"Timed out after {options.TimeoutSeconds}s");
             }
 
             var stdout = await stdoutTask;
@@ -264,6 +307,57 @@ public sealed class ProcessRunAction : IActionExecutor
         }
     }
 
+    private static bool TryParse(JsonElement? parameters, out ProcessRunOptions? options, out string? error)
+    {
+        options = null;
+        error = null;
+        if (parameters is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            error = "Parameters object is required";
+            return false;
+        }
+
+        var file = ActionJson.GetString(obj, "file");
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            error = "Parameter 'file' is required";
+            return false;
+        }
+
+        if (!ActionJson.TryGetStringArray(obj, "args", out var args, out error))
+        {
+            return false;
+        }
+
+        if (obj.TryGetProperty("workingDir", out var workingDirElement) && workingDirElement.ValueKind != JsonValueKind.Null && workingDirElement.ValueKind != JsonValueKind.String)
+        {
+            error = "Parameter 'workingDir' must be a string";
+            return false;
+        }
+
+        var workingDir = ActionJson.GetString(obj, "workingDir");
+
+        if (obj.TryGetProperty("detach", out var detachElement) && detachElement.ValueKind != JsonValueKind.Null && detachElement.ValueKind != JsonValueKind.True && detachElement.ValueKind != JsonValueKind.False)
+        {
+            error = "Parameter 'detach' must be a boolean";
+            return false;
+        }
+
+        var detach = ActionJson.GetBool(obj, "detach", false);
+        var timeoutSeconds = DefaultTimeoutSeconds;
+        if (obj.TryGetProperty("timeoutSeconds", out var timeoutElement) && timeoutElement.ValueKind != JsonValueKind.Null)
+        {
+            if (timeoutElement.ValueKind != JsonValueKind.Number || !timeoutElement.TryGetInt32(out timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 120)
+            {
+                error = "Parameter 'timeoutSeconds' must be an integer between 1 and 120";
+                return false;
+            }
+        }
+
+        options = new ProcessRunOptions(file, args, workingDir, detach, timeoutSeconds);
+        return true;
+    }
+
     private static string FormatOutput(string stdout, string stderr)
     {
         var combined = string.IsNullOrEmpty(stderr)
@@ -277,4 +371,6 @@ public sealed class ProcessRunAction : IActionExecutor
 
         return combined;
     }
+
+    private sealed record ProcessRunOptions(string File, string[] Args, string? WorkingDir, bool Detach, int TimeoutSeconds);
 }

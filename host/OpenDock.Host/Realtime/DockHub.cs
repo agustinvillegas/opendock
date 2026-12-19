@@ -106,6 +106,25 @@ public sealed class DockHub
             d.LastSeenAt)).ToList();
     }
 
+    public async Task BroadcastSyncAsync()
+    {
+        var targets = _sessions.Values
+            .Where(s => s.Authenticated && s.Socket.State == WebSocketState.Open)
+            .ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var state = await _workspaceService.GetSyncStateAsync();
+        foreach (var session in targets)
+        {
+            await SendAsync(session, "sync_state", null, state);
+        }
+
+        _logger.LogInformation("Broadcast sync_state to {Count} device(s)", targets.Count);
+    }
+
     public async Task<bool> ApprovePendingAsync(string requestId)
     {
         if (!_pending.TryGetValue(requestId, out var pending) || pending.State != "requested")

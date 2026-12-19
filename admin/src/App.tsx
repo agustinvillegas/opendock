@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import WorkspacesEditor from './WorkspacesEditor';
 
 interface Health {
   status: string;
@@ -50,6 +51,7 @@ export default function App() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [tab, setTab] = useState<'devices' | 'workspaces'>('devices');
 
   const refresh = useCallback(async () => {
     try {
@@ -97,6 +99,22 @@ export default function App() {
         </div>
       </header>
 
+      <nav className="tabs">
+        <button className={tab === 'devices' ? 'active' : ''} onClick={() => setTab('devices')}>
+          Dispositivos
+        </button>
+        <button className={tab === 'workspaces' ? 'active' : ''} onClick={() => setTab('workspaces')}>
+          Workspaces
+        </button>
+      </nav>
+
+      {tab === 'workspaces' ? (
+        <section>
+          <h2>Workspaces</h2>
+          <WorkspacesEditor />
+        </section>
+      ) : (
+        <>
       <section>
         <h2>Solicitudes de emparejamiento</h2>
         {pending.length === 0 && <p className="empty">No hay solicitudes pendientes.</p>}
@@ -153,6 +171,8 @@ export default function App() {
           </article>
         ))}
       </section>
+        </>
+      )}
     </main>
   );
 }

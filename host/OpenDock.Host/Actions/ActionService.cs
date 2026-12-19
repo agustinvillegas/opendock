@@ -16,6 +16,74 @@ public sealed class ActionService(ILogger<ActionService> logger)
 
     public IReadOnlyCollection<string> Types => _executors.Keys;
 
+    public bool TryValidateWidgetConfig(JsonElement config, out string? error)
+    {
+        error = null;
+        if (config.ValueKind != JsonValueKind.Object)
+        {
+            error = "config must be an object";
+            return false;
+        }
+
+        if (!config.TryGetProperty("label", out var label) || label.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(label.GetString()))
+        {
+            error = "config.label is required";
+            return false;
+        }
+
+        if (label.GetString()!.Length > 40)
+        {
+            error = "config.label must be at most 40 characters";
+            return false;
+        }
+
+        if (config.TryGetProperty("icon", out var icon) && icon.ValueKind != JsonValueKind.Null
+            && (icon.ValueKind != JsonValueKind.String || icon.GetString()!.Length > 32))
+        {
+            error = "config.icon must be a string of at most 32 characters";
+            return false;
+        }
+
+        if (!config.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.Object)
+        {
+            error = "config.action must be an object";
+            return false;
+        }
+
+        return TryValidateAction(action, out error);
+    }
+
+    private bool TryValidateAction(JsonElement action, out string? error)
+    {
+        error = null;
+        if (!action.TryGetProperty("type", out var typeElement) || typeElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(typeElement.GetString()))
+        {
+            error = "config.action.type is required";
+            return false;
+        }
+
+        var type = typeElement.GetString()!;
+        if (!_executors.TryGetValue(type, out var executor))
+        {
+            error = $"Unknown action type: {type}";
+            return false;
+        }
+
+        JsonElement? parameters = null;
+        if (action.TryGetProperty("params", out var paramsElement) && paramsElement.ValueKind != JsonValueKind.Null)
+        {
+            if (paramsElement.ValueKind != JsonValueKind.Object)
+            {
+                error = "config.action.params must be an object";
+                return false;
+            }
+
+            parameters = paramsElement;
+        }
+
+        return executor.TryValidateParameters(parameters, out error);
+    }
+
     public async Task<ActionOutcome> ExecuteWidgetAsync(Widget widget, CancellationToken cancellationToken = default)
     {
         string? type = null;

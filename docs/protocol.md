@@ -1,6 +1,6 @@
 # OpenDock Protocol v0
 
-F2 scope: connectivity, discovery, pairing, workspace sync and command actions. Transport is plain HTTP + WebSocket on the LAN (TLS deferred).
+F3 scope: connectivity, discovery, pairing, workspace/command editor, workspace sync and command actions. Transport is plain HTTP + WebSocket on the LAN (TLS deferred).
 
 ## Endpoints
 
@@ -126,6 +126,7 @@ Reasons: `invalid_token`, `revoked`.
 ```
 
 `sync_state`
+Sent in reply to `sync_request` (with the request `id`) and also pushed unsolicited (with `id: null`) to every authenticated tablet after any workspace or widget change made through the admin API.
 ```json
 { "type": "sync_state", "id": "5", "payload": { "workspaces": [ {
   "id": "ws-id", "name": "Principal", "order": 0, "cols": 4, "rows": 4,
@@ -170,6 +171,17 @@ Sent when a device is revoked from the admin UI; the socket is closed afterwards
 | GET | `/api/status` | Host name, port, version |
 | GET | `/api/devices` | Paired devices |
 | GET | `/api/workspaces` | Workspaces, widgets and configs (same payload as `sync_state`) |
+| POST | `/api/workspaces` | Create workspace `{name, cols, rows}`; appended at end |
+| PUT | `/api/workspaces/{workspaceId}` | Update workspace `{name, cols, rows}`; rejects shrinking below existing widgets |
+| DELETE | `/api/workspaces/{workspaceId}` | Delete workspace and its widgets; remaining orders are renumbered |
+| POST | `/api/workspaces/{workspaceId}/move` | Reorder `{direction: "up" | "down"}` |
+| POST | `/api/workspaces/{workspaceId}/widgets` | Create widget `{type, col, row, colSpan, rowSpan, config}` |
+| PUT | `/api/widgets/{widgetId}` | Update widget (same body as create) |
+| DELETE | `/api/widgets/{widgetId}` | Delete widget |
+
+Every successful workspace/widget mutation returns the full state (same shape as `sync_state`) and broadcasts `sync_state` to connected tablets. Errors return `{ "error": "message" }` with `400` (validation) or `404` (missing id).
+
+Validation rules: workspace name 1–40 chars; `cols`/`rows` 1–8; widget type `command_button`; spans >= 1; widget must fit inside the grid and must not overlap another widget in the same workspace; `config.label` required (max 40 chars); `config.icon` optional string (max 32 chars); `config.action.type` must be a known action and its params are validated on save with the same rules used at execution time.
 | GET | `/api/pairing/pending` | Pending pairing requests |
 | POST | `/api/pairing/pending/{requestId}/approve` | Approve on PC; asks tablet to confirm |
 | POST | `/api/pairing/pending/{requestId}/reject` | Reject request |

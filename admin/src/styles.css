@@ -157,3 +157,277 @@ button.danger:hover:not(:disabled) {
   color: #fcd34d;
   white-space: nowrap;
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 20px;
+  border-bottom: 1px solid #2a2f36;
+}
+
+.tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #9aa3ad;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.tabs button:hover:not(:disabled) {
+  background: transparent;
+  color: #e6e8eb;
+}
+
+.tabs button.active {
+  color: #e6e8eb;
+  border-bottom-color: #3d8f6a;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid #2f363f;
+  border-radius: 6px;
+  background: #0f1215;
+  color: #e6e8eb;
+  font: inherit;
+  font-size: 13px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #3d6b8f;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.ws-layout {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.ws-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ws-list-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid #2a2f36;
+  border-radius: 7px;
+  background: #171a1e;
+  color: #e6e8eb;
+  text-align: left;
+}
+
+.ws-list-item:hover:not(:disabled) {
+  background: #1c2127;
+}
+
+.ws-list-item.active {
+  border-color: #3d6b8f;
+  background: #182430;
+}
+
+.ws-list-meta {
+  font-size: 11px;
+  color: #9aa3ad;
+}
+
+.ws-new {
+  display: flex;
+  gap: 6px;
+}
+
+.ws-new button {
+  flex-shrink: 0;
+}
+
+.ws-main {
+  min-width: 0;
+}
+
+.ws-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ws-name {
+  flex: 1 1 100px;
+  min-width: 100px;
+}
+
+.ws-inline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #9aa3ad;
+}
+
+.ws-inline input {
+  width: 52px;
+}
+
+.ws-grid {
+  display: grid;
+  grid-auto-rows: 66px;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #232830;
+  border-radius: 10px;
+  background: #0e1114;
+}
+
+.ws-cell {
+  border: 1px dashed #222831;
+  border-radius: 10px;
+}
+
+.ws-widget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px;
+  border: 1px solid #2e3742;
+  border-radius: 10px;
+  background: #1c2127;
+  color: #e6e8eb;
+  overflow: hidden;
+}
+
+.ws-widget:hover:not(:disabled) {
+  background: #232a32;
+  border-color: #3d6b8f;
+}
+
+.ws-widget.selected {
+  border-color: #3d8f6a;
+  background: #1b2b23;
+}
+
+.ws-widget-label {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-widget-action {
+  font-size: 10px;
+  color: #8b95a1;
+}
+
+.ws-grid-actions {
+  margin-top: 10px;
+}
+
+.ws-form {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid #2a2f36;
+  border-radius: 10px;
+  background: #15181c;
+}
+
+.ws-form h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ws-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.ws-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #9aa3ad;
+}
+
+.ws-form-grid label.ws-wide {
+  grid-column: 1 / -1;
+}
+
+.ws-form-grid label.ws-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding-top: 18px;
+  color: #e6e8eb;
+}
+
+.ws-form-grid label.ws-check input {
+  width: auto;
+}
+
+.ws-form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ws-error {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid #6f2f2f;
+  border-radius: 7px;
+  background: #2b1717;
+  color: #fecaca;
+  font-size: 13px;
+}
+
+.ws-notice {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid #2f6f4f;
+  border-radius: 7px;
+  background: #14251c;
+  color: #a7f3c9;
+  font-size: 13px;
+}
+
+@media (max-width: 680px) {
+  .ws-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .ws-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

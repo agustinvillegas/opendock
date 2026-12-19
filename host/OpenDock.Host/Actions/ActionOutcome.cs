@@ -13,6 +13,8 @@ public interface IActionExecutor
 {
     string Type { get; }
 
+    bool TryValidateParameters(JsonElement? parameters, out string? error);
+
     Task<ActionOutcome> ExecuteAsync(JsonElement? parameters, CancellationToken cancellationToken);
 }
 
