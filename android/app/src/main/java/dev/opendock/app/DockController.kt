@@ -30,6 +30,8 @@ class DockController(private val context: Context, private val callback: Callbac
         fun onState(state: State, detail: String?)
         fun onPairingPrompt(serverName: String)
         fun onHosts(hosts: List<HostDiscovery.Host>)
+        fun onWorkspaces(state: SyncState)
+        fun onActionResult(result: ActionResultDto)
     }
 
     private enum class Mode { NONE, AUTH, PAIRING }
@@ -86,6 +88,16 @@ class DockController(private val context: Context, private val callback: Callbac
         send("pairing_confirm", UUID.randomUUID().toString(), buildJsonObject {
             put("requestId", requestId)
             put("accept", accept)
+        })
+    }
+
+    fun requestSync() {
+        send("sync_request", UUID.randomUUID().toString(), buildJsonObject { })
+    }
+
+    fun executeWidget(widgetId: String) {
+        send("execute_action", UUID.randomUUID().toString(), buildJsonObject {
+            put("widgetId", widgetId)
         })
     }
 
@@ -191,6 +203,7 @@ class DockController(private val context: Context, private val callback: Callbac
                 mode = Mode.AUTH
                 reconnectAttempt = 0
                 callback.onState(State.CONNECTED, "$ip:$port")
+                requestSync()
             }
 
             "pairing_rejected" -> {
@@ -206,6 +219,23 @@ class DockController(private val context: Context, private val callback: Callbac
                 mode = Mode.AUTH
                 reconnectAttempt = 0
                 callback.onState(State.CONNECTED, "${prefs.hostIp}:${prefs.hostPort}")
+                requestSync()
+            }
+
+            "sync_state" -> {
+                if (payload == null) return
+                try {
+                    callback.onWorkspaces(json.decodeFromJsonElement(SyncState.serializer(), payload))
+                } catch (_: Exception) {
+                }
+            }
+
+            "action_result" -> {
+                if (payload == null) return
+                try {
+                    callback.onActionResult(json.decodeFromJsonElement(ActionResultDto.serializer(), payload))
+                } catch (_: Exception) {
+                }
             }
 
             "auth_error" -> {

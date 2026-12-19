@@ -1,11 +1,13 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
+using OpenDock.Host.Actions;
 using OpenDock.Host.Data;
 using OpenDock.Host.Discovery;
 using OpenDock.Host.Endpoints;
 using OpenDock.Host.Logging;
 using OpenDock.Host.Realtime;
+using OpenDock.Host.Workspaces;
 
 namespace OpenDock.Host.Hosting;
 
@@ -33,13 +35,16 @@ public static class HostApp
         var dbPath = Path.Combine(dataDir, "dock.db");
         builder.Services.AddDbContext<DockDbContext>(options => options.UseSqlite($"Data Source={dbPath}"));
         builder.Services.AddSingleton<DockHub>();
+        builder.Services.AddSingleton<WorkspaceService>();
+        builder.Services.AddSingleton<ActionService>();
         builder.Services.AddHostedService<DiscoveryResponder>();
 
         var app = builder.Build();
 
         using (var scope = app.Services.CreateScope())
         {
-            scope.ServiceProvider.GetRequiredService<DockDbContext>().Database.EnsureCreated();
+            var db = scope.ServiceProvider.GetRequiredService<DockDbContext>();
+            DatabaseInitializer.Initialize(db, app.Logger);
         }
 
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });

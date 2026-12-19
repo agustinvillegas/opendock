@@ -22,4 +22,8 @@
     <string name="pairing_message">La PC «%1$s» quiere emparejarse con esta tablet.</string>
     <string name="no_hosts">No se encontró ninguna PC en la red. Probá con IP manual.</string>
     <string name="pick_host">Elegí la PC</string>
+    <string name="dock_empty">Sin widgets configurados.</string>
+    <string name="page_indicator">%1$d / %2$d</string>
+    <string name="action_done">Listo</string>
+    <string name="action_error">Error</string>
 </resources>

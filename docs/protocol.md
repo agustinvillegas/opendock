@@ -1,6 +1,6 @@
 # OpenDock Protocol v0
 
-F1 scope: connectivity, discovery and device pairing. Transport is plain HTTP + WebSocket on the LAN (TLS deferred).
+F2 scope: connectivity, discovery, pairing, workspace sync and command actions. Transport is plain HTTP + WebSocket on the LAN (TLS deferred).
 
 ## Endpoints
 
@@ -47,6 +47,7 @@ All frames are JSON text:
 6. Tablet stores `host_ip`, `host_port`, `token`, `device_id`, `server_name` and is now connected.
 
 Unpaired sockets are allowed only `pairing_request`, `pairing_confirm`, `auth` and `ping`.
+Authenticated-only messages: `sync_request`, `execute_action`; otherwise the host replies `error` with code `unauthenticated`.
 
 ### Client -> server
 
@@ -72,6 +73,17 @@ Unpaired sockets are allowed only `pairing_request`, `pairing_confirm`, `auth` a
 ```json
 { "type": "ping", "id": "4", "payload": { "ts": 1234567890 } }
 ```
+
+`sync_request`
+```json
+{ "type": "sync_request", "id": "5", "payload": {} }
+```
+
+`execute_action`
+```json
+{ "type": "execute_action", "id": "6", "payload": { "widgetId": "widget-id" } }
+```
+The host resolves the widget by id and runs its configured action; the tablet never sends raw action parameters.
 
 ### Server -> client
 
@@ -113,6 +125,26 @@ Reasons: `invalid_token`, `revoked`.
 { "type": "pong", "id": "4", "payload": { "ts": 1234567890 } }
 ```
 
+`sync_state`
+```json
+{ "type": "sync_state", "id": "5", "payload": { "workspaces": [ {
+  "id": "ws-id", "name": "Principal", "order": 0, "cols": 4, "rows": 4,
+  "widgets": [ {
+    "id": "w-id", "type": "command_button", "col": 0, "row": 0, "colSpan": 1, "rowSpan": 1,
+    "config": { "label": "Hostname", "icon": "terminal", "action": { "type": "process.run", "params": { "file": "C:\\Windows\\System32\\hostname.exe" } } }
+  } ]
+} ] } }
+```
+Grid positions are 0-based cells; `col + colSpan <= cols`, `row + rowSpan <= rows`. Unknown widget types must be ignored by clients.
+
+`action_result`
+```json
+{ "type": "action_result", "id": "6", "payload": {
+  "widgetId": "w-id", "status": "success", "message": null, "output": "MY-PC", "exitCode": 0
+} }
+```
+`status` is `success` or `error`. `message`, `output` and `exitCode` may be absent. `action_result` is sent asynchronously with the `id` of the originating `execute_action`. Widgets that do not exist or cannot execute actions also return `action_result` with `status: "error"`.
+
 `revoked`
 ```json
 { "type": "revoked", "payload": {} }
@@ -137,6 +169,7 @@ Sent when a device is revoked from the admin UI; the socket is closed afterwards
 | --- | --- | --- |
 | GET | `/api/status` | Host name, port, version |
 | GET | `/api/devices` | Paired devices |
+| GET | `/api/workspaces` | Workspaces, widgets and configs (same payload as `sync_state`) |
 | GET | `/api/pairing/pending` | Pending pairing requests |
 | POST | `/api/pairing/pending/{requestId}/approve` | Approve on PC; asks tablet to confirm |
 | POST | `/api/pairing/pending/{requestId}/reject` | Reject request |
@@ -147,3 +180,18 @@ Sent when a device is revoked from the admin UI; the socket is closed afterwards
 - Tokens: 32 random bytes, base64url; only SHA-256 hex hash stored in SQLite.
 - Pending pairings live in memory and expire when the socket disconnects.
 - Re-pairing reuses the device row matched by `installId` and rotates the token.
+- Workspaces/Widgets tables are created with `CREATE TABLE IF NOT EXISTS` on startup so existing databases are preserved; the default "Principal" 4×4 workspace is seeded only when none exists.
+
+## Actions
+
+Each `command_button` widget stores `config.action = { "type": ..., "params": { ... } }`. Params are validated on the host.
+
+| Type | Params | Behavior |
+| --- | --- | --- |
+| `system.lock` | none | Calls `LockWorkStation()` |
+| `volume.set` | `value` int 0..100 | Sets default playback device master volume |
+| `application.launch` | `path` string, `args?` string[] | Starts executable; if no args, launched via shell |
+| `folder.open` | `path` string | Opens folder with `explorer.exe` |
+| `process.run` | `file` string, `args?` string[], `workingDir?` string, `detach?` bool, `timeoutSeconds?` 1..120 (default 15) | Starts process without a shell; captures stdout/stderr (truncated to 4000 chars); kills process tree on timeout. Non-zero exit code returns `status: "error"` with `exitCode` |
+
+Paths support `%ENV%` expansion. No arbitrary shell interpretation is performed.

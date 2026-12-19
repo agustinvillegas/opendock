@@ -1,4 +1,5 @@
 using OpenDock.Host.Realtime;
+using OpenDock.Host.Workspaces;
 
 namespace OpenDock.Host.Endpoints;
 
@@ -23,6 +24,8 @@ public static class AdminEndpoints
         });
 
         api.MapGet("/devices", async (DockHub hub) => Results.Json(await hub.GetDevicesAsync()));
+
+        api.MapGet("/workspaces", async (WorkspaceService workspaces) => Results.Json(await workspaces.GetSyncStateAsync()));
 
         api.MapGet("/pairing/pending", (DockHub hub) => Results.Json(hub.GetPending()));
 

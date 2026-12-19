@@ -5,8 +5,10 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using OpenDock.Host.Actions;
 using OpenDock.Host.Data;
 using OpenDock.Host.Protocol;
+using OpenDock.Host.Workspaces;
 
 namespace OpenDock.Host.Realtime;
 
@@ -15,15 +17,24 @@ public sealed class DockHub
     private const int MaxMessageBytes = 64 * 1024;
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly WorkspaceService _workspaceService;
+    private readonly ActionService _actionService;
     private readonly ILogger<DockHub> _logger;
     private readonly string _serverName;
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
     private readonly ConcurrentDictionary<string, PendingPairing> _pending = new();
     private readonly ConcurrentDictionary<string, string> _deviceConnections = new();
 
-    public DockHub(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<DockHub> logger)
+    public DockHub(
+        IServiceScopeFactory scopeFactory,
+        WorkspaceService workspaceService,
+        ActionService actionService,
+        IConfiguration configuration,
+        ILogger<DockHub> logger)
     {
         _scopeFactory = scopeFactory;
+        _workspaceService = workspaceService;
+        _actionService = actionService;
         _logger = logger;
         var configuredName = configuration["Server:Name"];
         _serverName = string.IsNullOrWhiteSpace(configuredName) ? Environment.MachineName : configuredName.Trim();
@@ -260,6 +271,12 @@ public sealed class DockHub
             case "auth":
                 await HandleAuthAsync(session, envelope);
                 break;
+            case "sync_request":
+                await HandleSyncRequestAsync(session, envelope);
+                break;
+            case "execute_action":
+                await HandleExecuteActionAsync(session, envelope);
+                break;
             default:
                 if (!session.Authenticated)
                 {
@@ -448,6 +465,84 @@ public sealed class DockHub
         });
 
         _logger.LogInformation("Device authenticated: {Device} ({DeviceId}) from {Ip}", device.Name, device.Id, session.RemoteIp);
+    }
+
+    private async Task HandleSyncRequestAsync(Session session, Envelope envelope)
+    {
+        if (!session.Authenticated)
+        {
+            await SendErrorAsync(session, envelope.Id, "unauthenticated", "Authenticate first");
+            return;
+        }
+
+        var state = await _workspaceService.GetSyncStateAsync();
+        await SendAsync(session, "sync_state", envelope.Id, state);
+    }
+
+    private async Task HandleExecuteActionAsync(Session session, Envelope envelope)
+    {
+        if (!session.Authenticated)
+        {
+            await SendErrorAsync(session, envelope.Id, "unauthenticated", "Authenticate first");
+            return;
+        }
+
+        var widgetId = GetString(envelope.Payload, "widgetId");
+        if (string.IsNullOrWhiteSpace(widgetId))
+        {
+            await SendErrorAsync(session, envelope.Id, "bad_request", "widgetId is required");
+            return;
+        }
+
+        var widget = await _workspaceService.GetWidgetAsync(widgetId);
+        if (widget is null)
+        {
+            await SendAsync(session, "action_result", envelope.Id, new
+            {
+                widgetId,
+                status = "error",
+                message = "Widget not found"
+            });
+            return;
+        }
+
+        if (widget.Type != "command_button")
+        {
+            await SendAsync(session, "action_result", envelope.Id, new
+            {
+                widgetId,
+                status = "error",
+                message = $"Widget type '{widget.Type}' cannot execute actions"
+            });
+            return;
+        }
+
+        var messageId = envelope.Id;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var outcome = await _actionService.ExecuteWidgetAsync(widget);
+                await SendAsync(session, "action_result", messageId, new
+                {
+                    widgetId,
+                    status = outcome.Ok ? "success" : "error",
+                    message = outcome.Message,
+                    output = outcome.Output,
+                    exitCode = outcome.ExitCode
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Action execution crashed for widget {WidgetId}", widgetId);
+                await SendAsync(session, "action_result", messageId, new
+                {
+                    widgetId,
+                    status = "error",
+                    message = "Action execution failed"
+                });
+            }
+        });
     }
 
     private void Cleanup(Session session)
