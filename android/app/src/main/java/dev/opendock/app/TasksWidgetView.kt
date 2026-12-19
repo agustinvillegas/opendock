@@ -26,11 +26,9 @@ class TasksWidgetView(
         setBackgroundResource(R.drawable.panel_widget)
         setPadding(dp(12), dp(10), dp(12), dp(10))
 
-        val filter = widget.taskFilter()
         val category = widget.taskCategory()
         val visible = tasks.filter { task ->
-            (filter != "pending" || !task.done) &&
-                (category.isNullOrBlank() || category.equals(task.category, ignoreCase = true))
+            category.isNullOrBlank() || category.equals(task.category, ignoreCase = true)
         }
 
         addView(TextView(context).apply {
@@ -66,19 +64,23 @@ class TasksWidgetView(
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(2)
                 bottomMargin = dp(2)
             }
+            setOnClickListener { onSetDone(task.id, !task.done) }
         }
 
         row.addView(CheckBox(context).apply {
             isChecked = task.done
+            isClickable = false
+            isFocusable = false
             buttonTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(0xFF6EE7A8.toInt(), 0xFF9AA3AD.toInt())
             )
-            setOnCheckedChangeListener { _, checked -> onSetDone(task.id, checked) }
         })
 
         val texts = LinearLayout(context).apply {
@@ -122,10 +124,6 @@ class TasksWidgetView(
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         task.dueDate?.takeIf { it.isNotBlank() }?.let { due ->
             parts.add(if (due < today && !task.done) "Vencida ($due)" else "Vence $due")
-        }
-        when (task.priority) {
-            "high" -> parts.add("Prioridad alta")
-            "low" -> parts.add("Prioridad baja")
         }
         task.category?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
         if (task.done) parts.add("Hecha")

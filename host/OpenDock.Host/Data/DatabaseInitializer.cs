@@ -38,7 +38,6 @@ public static class DatabaseInitializer
                 "Title" TEXT NOT NULL,
                 "Notes" TEXT NULL,
                 "DueDate" TEXT NULL,
-                "Priority" TEXT NOT NULL,
                 "Category" TEXT NULL,
                 "Done" INTEGER NOT NULL,
                 "CreatedAt" TEXT NOT NULL,
@@ -56,6 +55,16 @@ public static class DatabaseInitializer
                 "CreatedAt" TEXT NOT NULL
             )
             """);
+
+        var hasTaskPriority = db.Database
+            .SqlQueryRaw<int>("SELECT COUNT(*) AS \"Value\" FROM pragma_table_info('Tasks') WHERE name = 'Priority'")
+            .AsEnumerable()
+            .FirstOrDefault();
+        if (hasTaskPriority > 0)
+        {
+            db.Database.ExecuteSqlRaw("""ALTER TABLE "Tasks" DROP COLUMN "Priority" """);
+            logger.LogInformation("Migrated Tasks table: dropped Priority column");
+        }
 
         if (!db.Workspaces.Any())
         {

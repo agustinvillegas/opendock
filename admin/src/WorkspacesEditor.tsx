@@ -1,11 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 
 interface WidgetConfig {
   label?: string;
   icon?: string;
   action?: { type?: string; params?: Record<string, unknown> };
   title?: string;
-  filter?: string;
   category?: string;
   seconds?: number;
 }
@@ -39,7 +38,6 @@ interface WidgetForm {
   icon: string;
   actionType: string;
   title: string;
-  taskFilter: string;
   category: string;
   timerMinutes: number;
   timerSeconds: number;
@@ -102,7 +100,6 @@ function emptyForm(workspace: Workspace): WidgetForm {
     icon: '',
     actionType: 'system.lock',
     title: '',
-    taskFilter: 'pending',
     category: '',
     timerMinutes: 5,
     timerSeconds: 0,
@@ -132,7 +129,6 @@ function formFromWidget(widget: Widget): WidgetForm {
     icon: widget.config.icon ?? '',
     actionType: type,
     title: widget.config.title ?? '',
-    taskFilter: widget.config.filter === 'all' ? 'all' : 'pending',
     category: widget.config.category ?? '',
     timerMinutes: Math.floor(totalSeconds / 60),
     timerSeconds: totalSeconds % 60,
@@ -152,7 +148,7 @@ function formFromWidget(widget: Widget): WidgetForm {
 
 function buildConfig(form: WidgetForm): WidgetConfig {
   if (form.widgetType === 'tasks') {
-    const config: WidgetConfig = { title: form.title.trim() || 'Tareas', filter: form.taskFilter };
+    const config: WidgetConfig = { title: form.title.trim() || 'Tareas' };
     if (form.category.trim()) config.category = form.category.trim();
     return config;
   }
@@ -212,7 +208,7 @@ function widgetTitle(widget: Widget): string {
 }
 
 function widgetSubtitle(widget: Widget): string {
-  if (widget.type === 'tasks') return widget.config.filter === 'all' ? 'tasks · todas' : 'tasks · pendientes';
+  if (widget.type === 'tasks') return 'tasks';
   if (widget.type === 'calendar') return 'calendar';
   if (widget.type === 'timer') {
     const total = typeof widget.config.seconds === 'number' ? widget.config.seconds : 300;
@@ -231,6 +227,73 @@ function jsonInit(method: string, body?: unknown): RequestInit {
   };
 }
 
+const GRID_PAD = 8;
+const GRID_GAP = 8;
+const DRAG_THRESHOLD = 5;
+
+interface DragTarget {
+  col: number;
+  row: number;
+  colSpan: number;
+  rowSpan: number;
+  valid: boolean;
+}
+
+interface ActiveDrag {
+  widgetId: string;
+  mode: 'move' | 'resize';
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originCol: number;
+  originRow: number;
+  originColSpan: number;
+  originRowSpan: number;
+  grabCol: number;
+  grabRow: number;
+  active: boolean;
+  target: DragTarget;
+}
+
+function cellMetrics(workspace: Workspace, rect: DOMRect): { cellW: number; cellH: number } {
+  return {
+    cellW: (rect.width - GRID_PAD * 2 - GRID_GAP * (workspace.cols - 1)) / workspace.cols,
+    cellH: (rect.height - GRID_PAD * 2 - GRID_GAP * (workspace.rows - 1)) / workspace.rows,
+  };
+}
+
+function overlapsWidget(target: { col: number; row: number; colSpan: number; rowSpan: number }, widget: Widget): boolean {
+  return (
+    target.col < widget.col + widget.colSpan &&
+    target.col + target.colSpan > widget.col &&
+    target.row < widget.row + widget.rowSpan &&
+    target.row + target.rowSpan > widget.row
+  );
+}
+
+function computeTarget(workspace: Workspace, drag: ActiveDrag, clientX: number, clientY: number, rect: DOMRect): DragTarget {
+  const { cellW, cellH } = cellMetrics(workspace, rect);
+  const cellCol = Math.floor((clientX - rect.left - GRID_PAD) / (cellW + GRID_GAP));
+  const cellRow = Math.floor((clientY - rect.top - GRID_PAD) / (cellH + GRID_GAP));
+  let col = drag.originCol;
+  let row = drag.originRow;
+  let colSpan = drag.originColSpan;
+  let rowSpan = drag.originRowSpan;
+  if (drag.mode === 'move') {
+    col = cellCol - drag.grabCol;
+    row = cellRow - drag.grabRow;
+  } else {
+    colSpan = Math.max(1, cellCol - drag.originCol + 1);
+    rowSpan = Math.max(1, cellRow - drag.originRow + 1);
+  }
+  const inBounds = col >= 0 && row >= 0 && col + colSpan <= workspace.cols && row + rowSpan <= workspace.rows;
+  const target: DragTarget = { col, row, colSpan, rowSpan, valid: false };
+  if (inBounds) {
+    target.valid = !workspace.widgets.some((widget) => widget.id !== drag.widgetId && overlapsWidget(target, widget));
+  }
+  return target;
+}
+
 export default function WorkspacesEditor() {
   const [state, setState] = useState<SyncState>({ workspaces: [] });
   const [loaded, setLoaded] = useState(false);
@@ -241,6 +304,10 @@ export default function WorkspacesEditor() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState<ActiveDrag | null>(null);
+  const dragRef = useRef<ActiveDrag | null>(null);
+  const suppressClickRef = useRef(false);
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -392,6 +459,104 @@ export default function WorkspacesEditor() {
     }
   }
 
+  async function commitGeometry(
+    widget: Widget,
+    geometry: { col: number; row: number; colSpan: number; rowSpan: number }
+  ) {
+    if (!selected) return;
+    const next = await mutate(
+      `/api/widgets/${widget.id}`,
+      jsonInit('PUT', {
+        type: widget.type,
+        col: geometry.col,
+        row: geometry.row,
+        colSpan: geometry.colSpan,
+        rowSpan: geometry.rowSpan,
+        config: widget.config,
+      }),
+      selected.id
+    );
+    if (next) {
+      setEditing((prev) =>
+        prev && prev.id === widget.id
+          ? {
+              ...prev,
+              form: {
+                ...prev.form,
+                col: geometry.col,
+                row: geometry.row,
+                colSpan: geometry.colSpan,
+                rowSpan: geometry.rowSpan,
+              },
+            }
+          : prev
+      );
+      setNotice('Posición actualizada.');
+    }
+  }
+
+  function onWidgetPointerDown(widget: Widget, event: ReactPointerEvent<HTMLButtonElement>) {
+    if (busy || !selected || event.button !== 0) return;
+    const grid = gridRef.current;
+    if (!grid) return;
+    const rect = grid.getBoundingClientRect();
+    const { cellW, cellH } = cellMetrics(selected, rect);
+    const widgetRect = event.currentTarget.getBoundingClientRect();
+    const resize = (event.target as HTMLElement).dataset.resize === 'true';
+    suppressClickRef.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      widgetId: widget.id,
+      mode: resize ? 'resize' : 'move',
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originCol: widget.col,
+      originRow: widget.row,
+      originColSpan: widget.colSpan,
+      originRowSpan: widget.rowSpan,
+      grabCol: Math.min(widget.colSpan - 1, Math.max(0, Math.floor((event.clientX - widgetRect.left) / (cellW + GRID_GAP)))),
+      grabRow: Math.min(widget.rowSpan - 1, Math.max(0, Math.floor((event.clientY - widgetRect.top) / (cellH + GRID_GAP)))),
+      active: false,
+      target: { col: widget.col, row: widget.row, colSpan: widget.colSpan, rowSpan: widget.rowSpan, valid: true },
+    };
+  }
+
+  function onWidgetPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const current = dragRef.current;
+    const grid = gridRef.current;
+    if (!current || !selected || event.pointerId !== current.pointerId || !grid) return;
+    if (!current.active) {
+      if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < DRAG_THRESHOLD) return;
+      current.active = true;
+    }
+    current.target = computeTarget(selected, current, event.clientX, event.clientY, grid.getBoundingClientRect());
+    setDrag({ ...current, target: { ...current.target } });
+  }
+
+  function onWidgetPointerEnd(event: ReactPointerEvent<HTMLButtonElement>) {
+    const current = dragRef.current;
+    if (!current || event.pointerId !== current.pointerId) return;
+    dragRef.current = null;
+    setDrag(null);
+    if (!current.active) return;
+    suppressClickRef.current = true;
+    if (event.type === 'pointercancel' || !selected || !current.target.valid) return;
+    const widget = selected.widgets.find((candidate) => candidate.id === current.widgetId);
+    if (!widget) return;
+    const { col, row, colSpan, rowSpan } = current.target;
+    if (col === widget.col && row === widget.row && colSpan === widget.colSpan && rowSpan === widget.rowSpan) return;
+    void commitGeometry(widget, current.target);
+  }
+
+  function onWidgetClick(widget: Widget) {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    openEditWidget(widget);
+  }
+
   const form = editing?.form ?? null;
 
   return (
@@ -474,6 +639,7 @@ export default function WorkspacesEditor() {
             </div>
 
             <div
+              ref={gridRef}
               className="ws-grid"
               style={{ gridTemplateColumns: `repeat(${selected.cols}, minmax(0, 1fr))` }}
             >
@@ -488,20 +654,43 @@ export default function WorkspacesEditor() {
                   />
                 );
               })}
-              {selected.widgets.map((widget) => (
-                <button
-                  key={widget.id}
-                  className={`ws-widget${editing?.id === widget.id ? ' selected' : ''}`}
-                  style={{
-                    gridColumn: `${widget.col + 1} / span ${widget.colSpan}`,
-                    gridRow: `${widget.row + 1} / span ${widget.rowSpan}`,
-                  }}
-                  onClick={() => openEditWidget(widget)}
-                >
+              {selected.widgets.map((widget) => {
+                const activeDrag = drag && drag.widgetId === widget.id && drag.active ? drag : null;
+                const target = activeDrag ? activeDrag.target : null;
+                let col = target ? target.col : widget.col;
+                let row = target ? target.row : widget.row;
+                let colSpan = target ? target.colSpan : widget.colSpan;
+                let rowSpan = target ? target.rowSpan : widget.rowSpan;
+                if (target && !target.valid) {
+                  colSpan = Math.min(Math.max(1, colSpan), selected.cols);
+                  rowSpan = Math.min(Math.max(1, rowSpan), selected.rows);
+                  col = Math.min(Math.max(0, col), selected.cols - colSpan);
+                  row = Math.min(Math.max(0, row), selected.rows - rowSpan);
+                }
+                const className =
+                  'ws-widget' +
+                  (editing?.id === widget.id ? ' selected' : '') +
+                  (target ? (target.valid ? ' dragging' : ' dragging drag-invalid') : '');
+                return (
+                  <button
+                    key={widget.id}
+                    className={className}
+                    style={{
+                      gridColumn: `${col + 1} / span ${colSpan}`,
+                      gridRow: `${row + 1} / span ${rowSpan}`,
+                    }}
+                    onClick={() => onWidgetClick(widget)}
+                    onPointerDown={(event) => onWidgetPointerDown(widget, event)}
+                    onPointerMove={onWidgetPointerMove}
+                    onPointerUp={onWidgetPointerEnd}
+                    onPointerCancel={onWidgetPointerEnd}
+                  >
                     <span className="ws-widget-label">{widgetTitle(widget)}</span>
-                  <span className="ws-widget-action">{widgetSubtitle(widget)}</span>
-                </button>
-              ))}
+                    <span className="ws-widget-action">{widgetSubtitle(widget)}</span>
+                    <span className="ws-widget-resize" data-resize="true" title="Redimensionar" />
+                  </button>
+                );
+              })}
             </div>
 
             <div className="ws-grid-actions">
@@ -661,27 +850,15 @@ export default function WorkspacesEditor() {
                   )}
 
                   {form.widgetType === 'tasks' && (
-                    <>
-                      <label>
-                        Mostrar
-                        <select
-                          value={form.taskFilter}
-                          onChange={(event) => updateForm({ taskFilter: event.target.value })}
-                        >
-                          <option value="pending">Pendientes</option>
-                          <option value="all">Todas</option>
-                        </select>
-                      </label>
-                      <label>
-                        Categoría (opcional)
-                        <input
-                          value={form.category}
-                          maxLength={40}
-                          placeholder="sin filtro"
-                          onChange={(event) => updateForm({ category: event.target.value })}
-                        />
-                      </label>
-                    </>
+                    <label>
+                      Categoría (opcional)
+                      <input
+                        value={form.category}
+                        maxLength={40}
+                        placeholder="sin filtro"
+                        onChange={(event) => updateForm({ category: event.target.value })}
+                      />
+                    </label>
                   )}
 
                   {form.widgetType === 'timer' && (
@@ -722,59 +899,12 @@ export default function WorkspacesEditor() {
                     </>
                   )}
 
-                  <label>
-                    Columna (0–{Math.max(0, selected.cols - 1)})
-                    <input
-                      type="number"
-                      min={0}
-                      max={Math.max(0, selected.cols - 1)}
-                      value={form.col}
-                      onChange={(event) =>
-                        updateForm({ col: clampInt(event.target.value, 0, Math.max(0, selected.cols - 1), form.col) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Fila (0–{Math.max(0, selected.rows - 1)})
-                    <input
-                      type="number"
-                      min={0}
-                      max={Math.max(0, selected.rows - 1)}
-                      value={form.row}
-                      onChange={(event) =>
-                        updateForm({ row: clampInt(event.target.value, 0, Math.max(0, selected.rows - 1), form.row) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Ancho (columnas)
-                    <input
-                      type="number"
-                      min={1}
-                      max={Math.max(1, selected.cols - form.col)}
-                      value={form.colSpan}
-                      onChange={(event) =>
-                        updateForm({
-                          colSpan: clampInt(event.target.value, 1, Math.max(1, selected.cols - form.col), form.colSpan),
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Alto (filas)
-                    <input
-                      type="number"
-                      min={1}
-                      max={Math.max(1, selected.rows - form.row)}
-                      value={form.rowSpan}
-                      onChange={(event) =>
-                        updateForm({
-                          rowSpan: clampInt(event.target.value, 1, Math.max(1, selected.rows - form.row), form.rowSpan),
-                        })
-                      }
-                    />
-                  </label>
                 </div>
+                <p className="ws-hint">
+                  {editing.id
+                    ? 'Arrastrá el widget en la grilla para moverlo; usá la esquina inferior derecha para redimensionarlo.'
+                    : 'Se agrega en la primera celda libre; después arrastralo en la grilla para ubicarlo.'}
+                </p>
                 <div className="ws-form-actions">
                   <button disabled={busy} onClick={() => void saveWidget()}>
                     {editing.id ? 'Guardar cambios' : 'Agregar'}

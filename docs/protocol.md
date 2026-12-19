@@ -170,7 +170,7 @@ Widget types and `config`:
 | Type | Config | Tablet behavior |
 | --- | --- | --- |
 | `command_button` | `label` (required, ≤40), `icon?` (≤32), `action` | Tap executes the host action |
-| `tasks` | `title?` (≤40, default "Tareas"), `filter?` (`pending` default, or `all`), `category?` (≤40, case-insensitive match) | Tap checkbox toggles `done`; tap `×` confirms delete |
+| `tasks` | `title?` (≤40, default "Tareas"), `category?` (≤40, case-insensitive match) | All tasks are listed; tap a row toggles `done` (completed tasks stay listed); tap `×` confirms delete |
 | `calendar` | `title?` (≤40, default "Calendario") | `‹`/`›` change month, tap a day to list its events, tap an event and confirm to delete it |
 | `timer` | `label?` (≤40, default "Temporizador"), `seconds` (required int 1..86400) | Tap starts/pauses/restarts, long-press resets; vibrates when finished |
 
@@ -179,10 +179,10 @@ Sent in reply to `tasks_request` (with the request `id`) and pushed unsolicited 
 ```json
 { "type": "tasks_state", "id": "7", "payload": { "tasks": [ {
   "id": "task-id", "title": "Comprar pan", "notes": null, "dueDate": "2026-12-20",
-  "priority": "high", "category": "Casa", "done": false, "createdAt": "2026-12-18T22:00:00+00:00", "completedAt": null
+  "category": "Casa", "done": false, "createdAt": "2026-12-18T22:00:00+00:00", "completedAt": null
 } ] } }
 ```
-Ordering: pending first, then tasks with a due date, due date ascending, priority (`high`, `normal`, `low`), creation time. `priority` is `low`, `normal` or `high`.
+Ordering: pending first, then tasks with a due date, due date ascending, creation time.
 
 `calendar_state`
 Sent in reply to `calendar_request` (with the request `id`) and pushed unsolicited (`id: null`) after any event mutation.
@@ -235,7 +235,7 @@ Sent when a device is revoked from the admin UI; the socket is closed afterwards
 | PUT | `/api/widgets/{widgetId}` | Update widget (same body as create) |
 | DELETE | `/api/widgets/{widgetId}` | Delete widget |
 | GET | `/api/tasks` | Tasks (same payload as `tasks_state`) |
-| POST | `/api/tasks` | Create task `{title, dueDate?, priority?, category?, notes?}` |
+| POST | `/api/tasks` | Create task `{title, dueDate?, category?, notes?}` |
 | PUT | `/api/tasks/{taskId}` | Update task (same body as create) |
 | POST | `/api/tasks/{taskId}/done` | Set completion `{done: bool}` |
 | DELETE | `/api/tasks/{taskId}` | Delete task |
@@ -252,7 +252,7 @@ Every successful workspace/widget mutation returns the full state (same shape as
 
 Workspace/widget validation rules: workspace name 1–40 chars; `cols`/`rows` 1–8; widget type `command_button`, `tasks`, `calendar` or `timer`; spans >= 1; widget must fit inside the grid and must not overlap another widget in the same workspace; for `command_button`, `config.label` required (max 40 chars), `config.icon` optional string (max 32 chars), `config.action.type` must be a known action and its params are validated on save with the same rules used at execution time; for other types see the widget config table above.
 
-Planner validation rules: task `title` 1–80 chars, `notes` ≤500, `dueDate` optional `yyyy-MM-dd`, `priority` `low`/`normal`/`high` (default `normal`), `category` ≤40. Event `title` 1–80 chars, `date` required `yyyy-MM-dd`, `startTime`/`endTime` optional `HH:mm` with `endTime >= startTime`, `notes` ≤500.
+Planner validation rules: task `title` 1–80 chars, `notes` ≤500, `dueDate` optional `yyyy-MM-dd`, `category` ≤40. Event `title` 1–80 chars, `date` required `yyyy-MM-dd`, `startTime`/`endTime` optional `HH:mm` with `endTime >= startTime`, `notes` ≤500.
 
 ## Storage
 

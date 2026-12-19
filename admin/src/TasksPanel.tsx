@@ -5,7 +5,6 @@ interface Task {
   title: string;
   notes: string | null;
   dueDate: string | null;
-  priority: string;
   category: string | null;
   done: boolean;
   completedAt: string | null;
@@ -15,9 +14,7 @@ interface TasksState {
   tasks: Task[];
 }
 
-const PRIORITY_LABELS: Record<string, string> = { high: 'Alta', normal: 'Normal', low: 'Baja' };
-
-const EMPTY_FORM = { title: '', dueDate: '', priority: 'normal', category: '', notes: '' };
+const EMPTY_FORM = { title: '', dueDate: '', category: '', notes: '' };
 
 function jsonInit(method: string, body?: unknown): RequestInit {
   return {
@@ -98,7 +95,6 @@ export default function TasksPanel() {
       title: form.title,
       notes: form.notes,
       dueDate: form.dueDate,
-      priority: form.priority,
       category: form.category,
     };
     const path = editingId ? `/api/tasks/${editingId}` : '/api/tasks';
@@ -116,7 +112,6 @@ export default function TasksPanel() {
     setForm({
       title: task.title,
       dueDate: task.dueDate ?? '',
-      priority: task.priority,
       category: task.category ?? '',
       notes: task.notes ?? '',
     });
@@ -154,14 +149,6 @@ export default function TasksPanel() {
           <label>
             Vence (opcional)
             <input type="date" value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} />
-          </label>
-          <label>
-            Prioridad
-            <select value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value })}>
-              <option value="low">Baja</option>
-              <option value="normal">Normal</option>
-              <option value="high">Alta</option>
-            </select>
           </label>
           <label>
             Categoría (opcional)
@@ -203,11 +190,6 @@ export default function TasksPanel() {
           <div className="card-main">
             <strong>
               {task.title}
-              {task.priority !== 'normal' && (
-                <span className={`badge ${task.priority === 'high' ? 'badge-bad' : 'badge-wait'}`}>
-                  {PRIORITY_LABELS[task.priority] ?? task.priority}
-                </span>
-              )}
               {task.done && <span className="badge badge-ok">Hecha</span>}
             </strong>
             <span className="meta">

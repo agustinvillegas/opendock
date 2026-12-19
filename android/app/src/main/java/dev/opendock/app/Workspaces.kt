@@ -34,8 +34,6 @@ data class WidgetDto(
 
     fun title(default: String): String = configString("title") ?: default
 
-    fun taskFilter(): String = configString("filter") ?: "pending"
-
     fun taskCategory(): String? = configString("category")
 
     fun timerLabel(): String = configString("label") ?: "Temporizador"
@@ -64,7 +62,6 @@ data class TaskDto(
     val title: String = "",
     val notes: String? = null,
     val dueDate: String? = null,
-    val priority: String = "normal",
     val category: String? = null,
     val done: Boolean = false,
     val completedAt: String? = null

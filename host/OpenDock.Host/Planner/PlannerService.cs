@@ -9,7 +9,6 @@ public sealed class TaskRequest
     public string? Title { get; set; }
     public string? Notes { get; set; }
     public string? DueDate { get; set; }
-    public string? Priority { get; set; }
     public string? Category { get; set; }
 }
 
@@ -38,8 +37,6 @@ public sealed record PlannerMutation(object? State, string? Error = null, bool N
 
 public sealed class PlannerService(IServiceScopeFactory scopeFactory)
 {
-    private static readonly string[] Priorities = ["low", "normal", "high"];
-
     public async Task<object> GetTasksAsync()
     {
         using var scope = scopeFactory.CreateScope();
@@ -70,7 +67,6 @@ public sealed class PlannerService(IServiceScopeFactory scopeFactory)
             Title = fields.Title,
             Notes = fields.Notes,
             DueDate = fields.DueDate,
-            Priority = fields.Priority,
             Category = fields.Category,
             Done = false,
             CreatedAt = DateTimeOffset.UtcNow
@@ -98,7 +94,6 @@ public sealed class PlannerService(IServiceScopeFactory scopeFactory)
         task.Title = fields.Title;
         task.Notes = fields.Notes;
         task.DueDate = fields.DueDate;
-        task.Priority = fields.Priority;
         task.Category = fields.Category;
         await db.SaveChangesAsync();
         return PlannerMutation.Success(await BuildTasksStateAsync(db));
@@ -229,19 +224,13 @@ public sealed class PlannerService(IServiceScopeFactory scopeFactory)
             return "dueDate must use yyyy-MM-dd format";
         }
 
-        var priority = Clean(request.Priority)?.ToLowerInvariant() ?? "normal";
-        if (!Priorities.Contains(priority))
-        {
-            return "priority must be low, normal or high";
-        }
-
         var category = Clean(request.Category);
         if (category is not null && category.Length > 40)
         {
             return "Category must be at most 40 characters";
         }
 
-        fields = new TaskFields(title, notes, dueDate, priority, category);
+        fields = new TaskFields(title, notes, dueDate, category);
         return null;
     }
 
@@ -309,7 +298,6 @@ public sealed class PlannerService(IServiceScopeFactory scopeFactory)
             .OrderBy(t => t.Done)
             .ThenBy(t => t.DueDate is null ? 1 : 0)
             .ThenBy(t => t.DueDate, StringComparer.Ordinal)
-            .ThenBy(t => PriorityRank(t.Priority))
             .ThenBy(t => t.CreatedAt)
             .Select(t => new
             {
@@ -317,7 +305,6 @@ public sealed class PlannerService(IServiceScopeFactory scopeFactory)
                 title = t.Title,
                 notes = t.Notes,
                 dueDate = t.DueDate,
-                priority = t.Priority,
                 category = t.Category,
                 done = t.Done,
                 createdAt = t.CreatedAt,
@@ -347,15 +334,7 @@ public sealed class PlannerService(IServiceScopeFactory scopeFactory)
         return new { events = result };
     }
 
-    private static int PriorityRank(string priority) => priority switch
-    {
-        "high" => 0,
-        "normal" => 1,
-        "low" => 2,
-        _ => 3
-    };
-
-    private sealed record TaskFields(string Title, string? Notes, string? DueDate, string Priority, string? Category);
+    private sealed record TaskFields(string Title, string? Notes, string? DueDate, string? Category);
 
     private sealed record EventFields(string Title, string Date, string? StartTime, string? EndTime, string? Notes);
 }

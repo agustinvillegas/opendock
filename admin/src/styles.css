@@ -322,6 +322,10 @@ textarea {
   background: #1c2127;
   color: #e6e8eb;
   overflow: hidden;
+  position: relative;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
 .ws-widget:hover:not(:disabled) {
@@ -332,6 +336,51 @@ textarea {
 .ws-widget.selected {
   border-color: #3d8f6a;
   background: #1b2b23;
+}
+
+.ws-widget.dragging {
+  cursor: grabbing;
+  opacity: 0.9;
+  z-index: 5;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.ws-widget.drag-invalid {
+  border-color: #e05d5d;
+  background: #2a1a1c;
+  opacity: 0.75;
+}
+
+.ws-widget-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.ws-widget-resize::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #4c5865;
+  border-bottom: 2px solid #4c5865;
+  border-bottom-right-radius: 2px;
+}
+
+.ws-widget:hover .ws-widget-resize::after {
+  border-color: #7fa6c6;
+}
+
+.ws-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #8b95a1;
 }
 
 .ws-widget-label {

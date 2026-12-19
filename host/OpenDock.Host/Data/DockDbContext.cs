@@ -68,7 +68,6 @@ public sealed class TaskItem
     public string Title { get; set; } = string.Empty;
     public string? Notes { get; set; }
     public string? DueDate { get; set; }
-    public string Priority { get; set; } = "normal";
     public string? Category { get; set; }
     public bool Done { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

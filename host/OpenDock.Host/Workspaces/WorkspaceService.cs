@@ -340,15 +340,6 @@ public sealed class WorkspaceService(IServiceScopeFactory scopeFactory, ActionSe
         switch (type)
         {
             case "tasks":
-                if (config.TryGetProperty("filter", out var filter) && filter.ValueKind != JsonValueKind.Null)
-                {
-                    var value = filter.ValueKind == JsonValueKind.String ? filter.GetString() : null;
-                    if (value is not ("pending" or "all"))
-                    {
-                        return "config.filter must be 'pending' or 'all'";
-                    }
-                }
-
                 if (config.TryGetProperty("category", out var category) && category.ValueKind != JsonValueKind.Null
                     && (category.ValueKind != JsonValueKind.String || category.GetString()!.Length > 40))
                 {
